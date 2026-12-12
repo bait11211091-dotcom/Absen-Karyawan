@@ -9,7 +9,7 @@ import {
   User, LogOut, MapPin, Clock, Shield, AlertCircle, CheckCircle2,
   XCircle, RefreshCw, Download, Plus, Eye, EyeOff, ChevronLeft,
   ChevronRight, Image as ImageIcon, Map, Search, Building2, Users,
-  Lock, Check, X, Sparkles, Navigation, RotateCcw
+  Lock, Check, X, Sparkles, Navigation, RotateCcw, History, Edit3
 } from 'lucide-react';
 import { initializeApp } from "firebase/app";
 import { getAuth, signInAnonymously, signInWithCustomToken } from "firebase/auth";
@@ -35,7 +35,7 @@ const DEFAULT_SETTINGS = {
   toleranceMinutes: 15,
   lat: -6.732023,
   lng: 108.552315,
-  radiusMeters: 100,
+  radiusMeters: 500,
   anchorDate: '2026-01-01'
 };
 
@@ -51,6 +51,7 @@ export default function App() {
   const [settings, setSettings] = useState<any>(DEFAULT_SETTINGS);
   const [attendance, setAttendance] = useState<any[]>([]);
   const [requests, setRequests] = useState<any[]>([]);
+  const [scheduleOverrides, setScheduleOverrides] = useState<any[]>([]); // [{ id, empId, dateStr, statusType }]
 
   // Navigation & UI State
   const [activeTab, setActiveTab] = useState<string>('absen');
@@ -71,13 +72,6 @@ export default function App() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  useEffect(() => {
-    if (videoRef.current && videoStream) {
-      videoRef.current.srcObject = videoStream;
-      videoRef.current.play().catch(() => {});
-    }
-  }, [videoStream]);
-
   // Calendar State
   const [calendarDate, setCalendarDate] = useState<Date>(new Date());
   const [calendarFilter, setCalendarFilter] = useState<string>('all');
@@ -88,6 +82,9 @@ export default function App() {
   const [reqNewOff, setReqNewOff] = useState<string>('');
   const [reqStartDate, setReqStartDate] = useState<string>('');
   const [reqEndDate, setReqEndDate] = useState<string>('');
+  const [reqPastDate, setReqPastDate] = useState<string>('');
+  const [reqPastType, setReqPastType] = useState<string>('masuk');
+  const [reqPastTime, setReqPastTime] = useState<string>('08:00');
   const [reqReason, setReqReason] = useState<string>('');
   const [pendingDoctorFile, setPendingDoctorFile] = useState<any>(null);
   const [reqFormError, setReqFormError] = useState<string | null>(null);
@@ -107,9 +104,6 @@ export default function App() {
 
   const appId = (typeof window !== 'undefined' && (window as any).__app_id) || 'kdmp-absenku-redwhite';
 
-  // ==========================================
-  // TOAST HELPER
-  // ==========================================
   const showToast = (msg: string, type: 'success' | 'error' = 'success') => {
     const id = Date.now();
     setToasts(prev => [...prev, { id, msg, type }]);
@@ -118,17 +112,12 @@ export default function App() {
     }, 3500);
   };
 
-  // ==========================================
-  // LIVE CLOCK
-  // ==========================================
   useEffect(() => {
     const timer = setInterval(() => setCurrentTime(new Date()), 1000);
     return () => clearInterval(timer);
   }, []);
 
-  // ==========================================
-  // FIREBASE INITIALIZATION & SYNC
-  // ==========================================
+  // Firebase initialization
   useEffect(() => {
     async function initFirebaseApp() {
       try {
@@ -155,7 +144,6 @@ export default function App() {
         setFbUser(user);
         setIsCloudSync(true);
 
-        // Firestore Realtime Subscriptions
         const accountsCol = collection(firestore, 'artifacts', appId, 'public', 'data', 'accounts');
         onSnapshot(accountsCol, async (snap: any) => {
           if (snap.empty) {
@@ -188,6 +176,12 @@ export default function App() {
           setRequests(list);
         }, (err: any) => console.warn('Requests snapshot error:', err));
 
+        const overridesCol = collection(firestore, 'artifacts', appId, 'public', 'data', 'schedule_overrides');
+        onSnapshot(overridesCol, (snap: any) => {
+          const list = snap.docs.map((d: any) => d.data());
+          setScheduleOverrides(list);
+        }, (err: any) => console.warn('Overrides snapshot error:', err));
+
       } catch (err) {
         console.warn('Firebase error, fallback to local:', err);
         setIsCloudSync(false);
@@ -208,10 +202,11 @@ export default function App() {
       if (localAtt) setAttendance(JSON.parse(localAtt));
       const localReq = localStorage.getItem('kdmp_requests');
       if (localReq) setRequests(JSON.parse(localReq));
+      const localOv = localStorage.getItem('kdmp_overrides');
+      if (localOv) setScheduleOverrides(JSON.parse(localOv));
     } catch (_) {}
   }
 
-  // Session Restore
   useEffect(() => {
     try {
       const saved = sessionStorage.getItem(SESSION_KEY);
@@ -221,7 +216,6 @@ export default function App() {
     } catch (_) {}
   }, [accounts]);
 
-  // Write Helpers
   const saveAccountData = async (acc: any) => {
     const updated = accounts.map(a => a.id === acc.id ? acc : a);
     if (!accounts.some(a => a.id === acc.id)) updated.push(acc);
@@ -259,9 +253,17 @@ export default function App() {
     }
   };
 
-  // ==========================================
-  // AUTHENTICATION
-  // ==========================================
+  const saveScheduleOverride = async (override: any) => {
+    const idx = scheduleOverrides.findIndex(o => o.empId === override.empId && o.dateStr === override.dateStr);
+    const updated = idx >= 0 ? scheduleOverrides.map(o => o.empId === override.empId && o.dateStr === override.dateStr ? override : o) : [...scheduleOverrides, override];
+    setScheduleOverrides(updated);
+    try { localStorage.setItem('kdmp_overrides', JSON.stringify(updated)); } catch (_) {}
+    if (db && fbUser) {
+      await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'schedule_overrides', `${override.empId}_${override.dateStr}`), override);
+    }
+  };
+
+  // Auth
   const getCurrentUser = () => accounts.find(a => a.id === loggedInUserId) || null;
 
   const handleLogin = (e: React.FormEvent) => {
@@ -312,9 +314,7 @@ export default function App() {
     });
   };
 
-  // ==========================================
-  // DATE & 5-1 SHIFT SCHEDULE LOGIC
-  // ==========================================
+  // Date & Schedule Logic (with Manager Overrides)
   const formatDateStr = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const parseDateStr = (str: string) => {
     const [y, m, d] = str.split('-').map(Number);
@@ -331,7 +331,7 @@ export default function App() {
     const diffDays = Math.floor((target.getTime() - epoch.getTime()) / (1000 * 60 * 60 * 24));
     const offset = Number(emp.offset) || 0;
     const cycleIndex = (((diffDays + offset) % 6) + 6) % 6;
-    return cycleIndex === 5; // 5 hari kerja (0..4), 1 hari libur (5)
+    return cycleIndex === 5;
   };
 
   const checkWorkAttendance = (empId: string, dateStr: string, isSwapped: boolean) => {
@@ -352,6 +352,17 @@ export default function App() {
   };
 
   const getEmployeeDayStatus = (empId: string, dateStr: string) => {
+    // 1. Check Manager Override first!
+    const ov = scheduleOverrides.find(o => o.empId === empId && o.dateStr === dateStr);
+    if (ov) {
+      if (ov.statusType === 'libur') return { code: 'libur', label: 'Libur (Manager)', emoji: '🔵', dot: '🔵', pillClass: 'bg-blue-100 text-blue-800 border-blue-200' };
+      if (ov.statusType === 'sakit') return { code: 'sakit', label: 'Sakit (Manager)', emoji: '🔴', dot: '🔴', pillClass: 'bg-rose-100 text-rose-800 border-rose-200' };
+      if (ov.statusType === 'cuti') return { code: 'cuti', label: 'Cuti (Manager)', emoji: '🟠', dot: '🟠', pillClass: 'bg-orange-100 text-orange-800 border-orange-200' };
+      if (ov.statusType === 'izin') return { code: 'izin', label: 'Izin (Manager)', emoji: '🟣', dot: '🟣', pillClass: 'bg-purple-100 text-purple-800 border-purple-200' };
+      if (ov.statusType === 'kerja') return checkWorkAttendance(empId, dateStr, false);
+    }
+
+    // 2. Check Approved Requests
     const approved = requests.filter(r => r.empId === empId && r.status === 'disetujui');
     for (const req of approved) {
       if (req.type === 'sakit' && dateStr >= req.startDate && dateStr <= req.endDate) {
@@ -373,6 +384,7 @@ export default function App() {
       }
     }
 
+    // 3. Routine 5-1 cycle
     if (isRoutineOffDay(empId, dateStr)) {
       return { code: 'libur', label: 'Libur 5-1', emoji: '🔵', dot: '🔵', pillClass: 'bg-blue-100 text-blue-800 border-blue-200' };
     }
@@ -392,9 +404,7 @@ export default function App() {
     return Math.max(0, (emp.annualLeave || 12) - used);
   };
 
-  // ==========================================
-  // CAMERA, GPS & WATERMARK
-  // ==========================================
+  // Camera & GPS (Portrait 3:4 ratio)
   const calcDistanceMeters = (lat1: number, lon1: number, lat2: number, lon2: number) => {
     const R = 6371e3;
     const toRad = (d: number) => (d * Math.PI) / 180;
@@ -416,9 +426,12 @@ export default function App() {
         setPermissionGuideMsg(null);
         const lat = pos.coords.latitude;
         const lng = pos.coords.longitude;
-        const distanceM = calcDistanceMeters(lat, lng, Number(settings.lat), Number(settings.lng));
+        const storeLat = Number(settings.lat);
+        const storeLng = Number(settings.lng);
+        const radius = Number(settings.radiusMeters) || 500;
+        const distanceM = calcDistanceMeters(lat, lng, storeLat, storeLng);
         setCurrentGPS({ lat, lng, accuracy: pos.coords.accuracy, distanceM });
-        setGpsStatus(distanceM <= Number(settings.radiusMeters) ? 'Dalam Radius ✓' : 'Di Luar Radius ⚠️');
+        setGpsStatus(distanceM <= radius ? 'Dalam Radius ✓' : 'Di Luar Radius ⚠️');
       },
       () => {
         setGpsStatus('GPS Ditolak');
@@ -439,13 +452,10 @@ export default function App() {
     }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: currentFacingMode, width: { ideal: 720 }, height: { ideal: 540 } },
+        video: { facingMode: currentFacingMode, width: { ideal: 540 }, height: { ideal: 720 } },
         audio: false
       });
       setVideoStream(stream);
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-      }
       showToast('Kamera & GPS aktif!', 'success');
     } catch {
       setPermissionGuideMsg('Izin Kamera ditolak atau kamera tidak ditemukan. Pastikan memberikan izin akses.');
@@ -464,6 +474,13 @@ export default function App() {
       setVideoStream(null);
     }
   };
+
+  useEffect(() => {
+    if (videoRef.current && videoStream) {
+      videoRef.current.srcObject = videoStream;
+      videoRef.current.play().catch(() => {});
+    }
+  }, [videoStream]);
 
   const captureAttendance = async (type: 'masuk' | 'pulang') => {
     const emp = getCurrentUser();
@@ -493,61 +510,61 @@ export default function App() {
       }
     }
 
-    const outOfArea = currentGPS.distanceM > Number(settings.radiusMeters);
+    const radiusLimit = Number(settings.radiusMeters) || 500;
+    const outOfArea = currentGPS.distanceM > radiusLimit;
     let statusLabel = type === 'pulang'
       ? 'ABSEN PULANG'
       : (status === 'terlambat' ? `TERLAMBAT ${lateMinutes}M` : 'TEPAT WAKTU');
     statusLabel += outOfArea ? ' • DI LUAR RADIUS' : ' • DALAM RADIUS';
 
     const canvas = canvasRef.current;
-    canvas.width = 720;
-    canvas.height = 540;
+    canvas.width = 540;
+    canvas.height = 720;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
     if (currentFacingMode === 'user') {
       ctx.save();
       ctx.scale(-1, 1);
-      ctx.drawImage(videoRef.current, -720, 0, 720, 540);
+      ctx.drawImage(videoRef.current, -540, 0, 540, 720);
       ctx.restore();
     } else {
-      ctx.drawImage(videoRef.current, 0, 0, 720, 540);
+      ctx.drawImage(videoRef.current, 0, 0, 540, 720);
     }
 
-    // Watermark Overlay
-    const grad = ctx.createLinearGradient(0, 540 - 135, 0, 540);
+    const grad = ctx.createLinearGradient(0, 720 - 150, 0, 720);
     grad.addColorStop(0, 'rgba(0,0,0,0)');
     grad.addColorStop(0.35, 'rgba(15,23,42,0.85)');
     grad.addColorStop(1, 'rgba(15,23,42,0.98)');
     ctx.fillStyle = grad;
-    ctx.fillRect(0, 540 - 135, 720, 135);
+    ctx.fillRect(0, 720 - 150, 540, 150);
 
     ctx.textAlign = 'left';
-    ctx.fillStyle = '#f87171'; // red accent
+    ctx.fillStyle = '#f87171';
     ctx.font = 'bold 13px sans-serif';
-    ctx.fillText(`📍 ${settings.storeName.toUpperCase()}`, 16, 540 - 76);
+    ctx.fillText(`📍 ${settings.storeName.toUpperCase()}`, 16, 720 - 90);
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 19px sans-serif';
-    ctx.fillText(emp.name, 16, 540 - 48);
+    ctx.font = 'bold 18px sans-serif';
+    ctx.fillText(emp.name, 16, 720 - 62);
 
     ctx.fillStyle = '#cbd5e1';
-    ctx.font = '13px sans-serif';
-    ctx.fillText(`${emp.jabatan} • ${statusLabel}`, 16, 540 - 22);
+    ctx.font = '12px sans-serif';
+    ctx.fillText(`${emp.jabatan} • ${statusLabel}`, 16, 720 - 38);
+
+    ctx.fillStyle = '#fcd34d';
+    ctx.font = 'bold 15px monospace';
+    ctx.fillText(`${timeStr} WIB`, 16, 720 - 16);
 
     ctx.textAlign = 'right';
-    ctx.fillStyle = '#fcd34d';
-    ctx.font = 'bold 18px monospace';
-    ctx.fillText(`${timeStr} WIB`, 720 - 16, 540 - 68);
-
     ctx.fillStyle = '#e2e8f0';
-    ctx.font = '12px sans-serif';
-    ctx.fillText(formatIndoDate(now), 720 - 16, 540 - 44);
+    ctx.font = '11px sans-serif';
+    ctx.fillText(formatIndoDate(now), 540 - 16, 720 - 38);
 
     ctx.fillStyle = '#fca5a5';
-    ctx.font = '11px monospace';
+    ctx.font = '10px monospace';
     const gpsTxt = `${currentGPS.lat.toFixed(5)}, ${currentGPS.lng.toFixed(5)} (${currentGPS.distanceM}m)`;
-    ctx.fillText(gpsTxt, 720 - 16, 540 - 22);
+    ctx.fillText(gpsTxt, 540 - 16, 720 - 16);
 
     const photoDataUrl = canvas.toDataURL('image/jpeg', 0.75);
     const record = {
@@ -570,9 +587,7 @@ export default function App() {
     showToast(`Absen ${type === 'masuk' ? 'Masuk' : 'Pulang'} berhasil pukul ${timeStr} WIB!`, 'success');
   };
 
-  // ==========================================
-  // REQUEST SUBMISSION
-  // ==========================================
+  // Request Submission
   const handleDoctorFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) { setPendingDoctorFile(null); return; }
@@ -581,7 +596,7 @@ export default function App() {
       const img = new window.Image();
       img.onload = () => {
         const c = document.createElement('canvas');
-        const maxW = 600;
+        const maxW = 540;
         const scale = Math.min(1, maxW / img.width);
         c.width = img.width * scale;
         c.height = img.height * scale;
@@ -617,6 +632,14 @@ export default function App() {
       }
       req.origOffDate = reqOrigOff;
       req.newOffDate = reqNewOff;
+    } else if (selectedRequestType === 'absen_terlewat') {
+      if (!reqPastDate || !reqPastTime) {
+        setReqFormError('Pilih tanggal dan jam absen yang terlewat.');
+        return;
+      }
+      req.pastDate = reqPastDate;
+      req.pastType = reqPastType;
+      req.pastTime = reqPastTime + ':00';
     } else {
       if (!reqStartDate || !reqEndDate || reqEndDate < reqStartDate) {
         setReqFormError('Rentang tanggal pengajuan tidak valid.');
@@ -640,13 +663,11 @@ export default function App() {
     setReqNewOff('');
     setReqStartDate('');
     setReqEndDate('');
+    setReqPastDate('');
     setPendingDoctorFile(null);
-    showToast('Pengajuan berhasil dikirim!', 'success');
+    showToast('Pengajuan susulan berhasil dikirim!', 'success');
   };
 
-  // ==========================================
-  // RENDER HELPERS
-  // ==========================================
   const user = getCurrentUser();
   const isManager = user?.role === 'manager';
   const pendingRequestsCount = requests.filter(r => r.status === 'menunggu').length;
@@ -690,7 +711,7 @@ export default function App() {
         </div>
       )}
 
-      {/* ==================== LOGIN SCREEN ==================== */}
+      {/* LOGIN SCREEN */}
       {!loggedInUserId ? (
         <div className="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-red-950 via-slate-900 to-rose-950">
           <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-red-100 overflow-hidden">
@@ -705,7 +726,7 @@ export default function App() {
                 🇮🇩
               </div>
               <h1 className="text-2xl font-extrabold tracking-tight">KDMP AbsenKu</h1>
-              <p className="text-xs text-red-100 mt-1 font-medium">Sistem Absensi & Jadwal Kerja Ritel (Tema Merah Putih)</p>
+              <p className="text-xs text-red-100 mt-1 font-medium">Sistem Absensi & Jadwal Kerja Ritel</p>
             </div>
 
             <div className="p-6 sm:p-7 space-y-5">
@@ -717,7 +738,7 @@ export default function App() {
                     required
                     value={loginUsername}
                     onChange={e => setLoginUsername(e.target.value)}
-                    placeholder="Masukkan username (cth: bait)"
+                    placeholder="Masukkan username"
                     className="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-red-500 transition"
                   />
                 </div>
@@ -730,7 +751,7 @@ export default function App() {
                       required
                       value={loginPin}
                       onChange={e => setLoginPin(e.target.value)}
-                      placeholder="Masukkan PIN / Password (cth: 123456)"
+                      placeholder="Masukkan PIN"
                       className="w-full rounded-xl border border-slate-300 pl-4 pr-12 py-3 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-red-500 transition"
                     />
                     <button
@@ -756,15 +777,12 @@ export default function App() {
                   🔐 Masuk ke Akun
                 </button>
               </form>
-
-
             </div>
           </div>
         </div>
       ) : (
-        /* ==================== MAIN APP SHELL ==================== */
+        /* MAIN APP SHELL */
         <div className="min-h-screen flex flex-col pb-20 md:pb-6">
-          {/* HEADER */}
           <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-sm">
             <div className="max-w-6xl mx-auto px-3 sm:px-6 py-3 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
@@ -807,7 +825,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* Desktop Navigation */}
             <nav className="hidden md:block max-w-6xl mx-auto px-6 pb-2.5 pt-1">
               <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
                 {navItems.map(it => {
@@ -829,13 +846,11 @@ export default function App() {
             </nav>
           </header>
 
-          {/* MAIN CONTENT AREA */}
           <main className="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-6 py-5 space-y-6">
 
-            {/* ==================== TAB: ABSEN ==================== */}
+            {/* TAB: ABSEN */}
             {activeTab === 'absen' && (
               <div className="space-y-5 animate-fade-in">
-                {/* Top Row: Live Clock + Schedule */}
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
                   <div className="bg-gradient-to-br from-red-950 via-slate-900 to-rose-950 text-white rounded-2xl p-5 shadow-md flex flex-col justify-between">
                     <div>
@@ -873,7 +888,6 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* Manager Team Today Summary / Staff Quick Info */}
                   <div className="lg:col-span-2 bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex flex-col justify-between">
                     {isManager ? (
                       <div>
@@ -961,14 +975,14 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Camera & GPS Attendance Card */}
+                {/* Camera & GPS Attendance Card (Portrait Frame aspect-[3/4]) */}
                 <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
                   <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                     <div>
                       <h2 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
-                        <Camera className="w-5 h-5 text-red-600" /> Kamera Absen Real-Time & Tag Lokasi
+                        <Camera className="w-5 h-5 text-red-600" /> Kamera Absen Potrait & Tag Lokasi GPS
                       </h2>
-                      <p className="text-xs sm:text-sm text-slate-500">Foto otomatis diberi watermark permanen nama, jabatan, waktu WIB, koordinat GPS & jarak toko.</p>
+                      <p className="text-xs sm:text-sm text-slate-500">Bingkai kamera vertikal (potrait) dengan watermark permanen & validasi radius toko.</p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <button
@@ -995,15 +1009,13 @@ export default function App() {
                   )}
 
                   <div className="p-4 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-                    {/* Camera Viewport */}
-                    <div className="lg:col-span-7">
-                      <div className="relative w-full aspect-[4/3] bg-slate-900 rounded-2xl overflow-hidden shadow-inner border border-slate-200 flex items-center justify-center">
+                    {/* Portrait Camera Viewport (aspect-[3/4]) */}
+                    <div className="lg:col-span-5 mx-auto w-full max-w-sm">
+                      <div className="relative w-full aspect-[3/4] bg-slate-900 rounded-2xl overflow-hidden shadow-inner border border-slate-200 flex items-center justify-center">
                         <div className={`absolute inset-0 flex flex-col items-center justify-center text-center p-6 text-slate-400 z-10 bg-slate-900 ${videoStream ? 'hidden' : 'block'}`}>
                           <Camera className="w-12 h-12 mx-auto mb-3 opacity-50 text-red-500" />
                           <p className="text-sm font-bold text-slate-200">Kamera Belum Aktif</p>
-                          <p className="text-xs text-slate-400 mt-1 max-w-xs mx-auto">
-                            Klik <strong>"Buka Kamera & GPS"</strong> untuk memulai absensi real-time.
-                          </p>
+                          <p className="text-xs text-slate-400 mt-1">Klik "Buka Kamera & GPS"</p>
                         </div>
                         <video
                           ref={videoRef}
@@ -1014,29 +1026,20 @@ export default function App() {
                         />
                         {videoStream && (
                           <>
-                            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/55 to-transparent p-3.5 sm:p-4 text-white pointer-events-none z-20">
-                              <div className="flex items-end justify-between gap-2">
-                                <div className="space-y-0.5">
-                                  <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-red-600 text-[10px] sm:text-xs font-extrabold uppercase">
-                                    📍 {settings.storeName.toUpperCase()}
-                                  </div>
-                                  <div className="text-sm sm:text-base font-extrabold leading-tight">{user.name}</div>
-                                  <div className="text-[11px] sm:text-xs text-slate-200">{user.jabatan}</div>
-                                </div>
-                                <div className="text-right space-y-0.5">
-                                  <div className="text-sm sm:text-base font-extrabold tabular-nums text-amber-300">
-                                    {currentTime.toTimeString().slice(0, 8)} WIB
-                                  </div>
-                                  <div className="text-[10px] sm:text-xs text-slate-200">{formatIndoDate(currentTime)}</div>
-                                  <div className="text-[10px] font-mono text-red-300">
-                                    {currentGPS ? `${currentGPS.lat.toFixed(5)}, ${currentGPS.lng.toFixed(5)} (${currentGPS.distanceM}m)` : 'GPS Mencari...'}
-                                  </div>
-                                </div>
+                            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/60 to-transparent p-4 text-white pointer-events-none z-20 space-y-1">
+                              <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-red-600 text-[10px] font-extrabold uppercase">
+                                📍 {settings.storeName.toUpperCase()}
+                              </div>
+                              <div className="text-base font-extrabold leading-tight">{user.name}</div>
+                              <div className="text-xs text-slate-200">{user.jabatan}</div>
+                              <div className="flex justify-between items-end pt-1">
+                                <span className="text-xs font-mono text-amber-300 font-bold">{currentTime.toTimeString().slice(0, 8)} WIB</span>
+                                <span className="text-[10px] font-mono text-red-300">{currentGPS ? `${currentGPS.distanceM}m` : ''}</span>
                               </div>
                             </div>
                             <div className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-black/60 backdrop-blur-sm text-white text-xs font-bold flex items-center gap-1.5 z-20">
                               <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse"></span>
-                              <span>LIVE {currentFacingMode === 'user' ? 'DEPAN' : 'BELAKANG'}</span>
+                              <span>POTRAIT LIVE</span>
                             </div>
                           </>
                         )}
@@ -1045,21 +1048,21 @@ export default function App() {
                     </div>
 
                     {/* GPS Info & Actions */}
-                    <div className="lg:col-span-5 space-y-4">
+                    <div className="lg:col-span-7 space-y-4">
                       <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200 space-y-2.5">
                         <div className="flex items-center justify-between">
-                          <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500">📍 Status Lokasi GPS</h3>
-                          <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${currentGPS ? (currentGPS.distanceM <= Number(settings.radiusMeters) ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800') : 'bg-slate-200 text-slate-600'}`}>
+                          <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500">📍 Status Lokasi GPS & Radius Toko</h3>
+                          <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${currentGPS ? (currentGPS.distanceM <= (Number(settings.radiusMeters) || 500) ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800') : 'bg-slate-200 text-slate-600'}`}>
                             {gpsStatus}
                           </span>
                         </div>
                         <div className="grid grid-cols-2 gap-2 text-xs">
                           <div className="bg-white p-2.5 rounded-xl border border-slate-200">
-                            <div className="text-slate-400 text-[10px] font-semibold">Koordinat</div>
+                            <div className="text-slate-400 text-[10px] font-semibold">Koordinat GPS Anda</div>
                             <div className="font-mono font-bold text-slate-800 truncate">{currentGPS ? `${currentGPS.lat.toFixed(5)}, ${currentGPS.lng.toFixed(5)}` : '-'}</div>
                           </div>
                           <div className="bg-white p-2.5 rounded-xl border border-slate-200">
-                            <div className="text-slate-400 text-[10px] font-semibold">Jarak & Akurasi</div>
+                            <div className="text-slate-400 text-[10px] font-semibold">Jarak dari Toko (Maks. {settings.radiusMeters}m)</div>
                             <div className="font-bold text-slate-800 truncate">{currentGPS ? `${currentGPS.distanceM} m` : '-'}</div>
                           </div>
                         </div>
@@ -1093,7 +1096,7 @@ export default function App() {
                           </button>
                         </div>
                         <div className="text-xs text-slate-500 bg-slate-50 p-3 rounded-xl border border-slate-200">
-                          💡 Jam kerja: <strong className="text-slate-700">{settings.startTime} - {settings.endTime}</strong> • Toleransi: <strong className="text-slate-700">{settings.toleranceMinutes}</strong> mnt • Radius: <strong className="text-slate-700">{settings.radiusMeters}</strong> m.
+                          💡 Jam kerja: <strong className="text-slate-700">{settings.startTime} - {settings.endTime}</strong> • Toleransi: <strong className="text-slate-700">{settings.toleranceMinutes}</strong> mnt • Radius Toko: <strong className="text-slate-700">{settings.radiusMeters}</strong> m.
                         </div>
                       </div>
                     </div>
@@ -1117,7 +1120,7 @@ export default function App() {
                         const emp = accounts.find((a: any) => a.id === rec.empId) || { name: rec.empId };
                         return (
                           <div key={rec.id} className="bg-slate-50 rounded-2xl border border-slate-200 overflow-hidden hover:shadow-md transition">
-                            <div className="aspect-[4/3] bg-slate-900 cursor-pointer" onClick={() => setModalData({
+                            <div className="aspect-[3/4] bg-slate-900 cursor-pointer" onClick={() => setModalData({
                               title: `📸 Foto Absen — ${emp.name}`,
                               content: (
                                 <div>
@@ -1157,7 +1160,7 @@ export default function App() {
               </div>
             )}
 
-            {/* ==================== TAB: KALENDER ==================== */}
+            {/* TAB: KALENDER (Manager can click and edit per day for each employee) */}
             {activeTab === 'kalender' && (
               <div className="space-y-4 animate-fade-in">
                 <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5">
@@ -1190,7 +1193,7 @@ export default function App() {
                   </div>
 
                   <p className="text-xs text-slate-500 mb-3">
-                    💡 Rotasi otomatis <strong>5 hari kerja, 1 hari libur bergantian</strong>. Klik tanggal untuk detail petugas.
+                    💡 Rotasi 5-1 otomatis. {isManager ? 'Sebagai Manajer, klik tanggal mana saja untuk mengedit/mengubah status jadwal per hari secara manual.' : 'Klik tanggal untuk melihat detail.'}
                   </p>
 
                   <div className="grid grid-cols-7 gap-1 sm:gap-2 text-center text-xs font-extrabold text-slate-500 mb-2">
@@ -1224,16 +1227,46 @@ export default function App() {
                                 const masuk = attendance.find((a: any) => a.empId === emp.id && a.dateStr === dateStr && a.type === 'masuk');
                                 const pulang = attendance.find((a: any) => a.empId === emp.id && a.dateStr === dateStr && a.type === 'pulang');
                                 return (
-                                  <div key={emp.id} className="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
+                                  <div key={emp.id} className="p-3.5 rounded-xl border border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                     <div>
-                                      <div className="font-extrabold text-sm text-slate-900">{emp.name}</div>
+                                      <div className="font-extrabold text-sm text-slate-900">{emp.name} ({emp.jabatan})</div>
                                       <div className="text-xs text-slate-500">Masuk: <strong>{masuk ? masuk.timeStr : '-'}</strong> • Pulang: <strong>{pulang ? pulang.timeStr : '-'}</strong></div>
                                     </div>
-                                    <span className={`px-2.5 py-1 rounded-full text-xs font-bold border ${st.pillClass}`}>{st.dot} {st.label}</span>
+                                    <div className="flex items-center gap-2">
+                                      <span className={`px-2.5 py-1 rounded-full text-xs font-bold border ${st.pillClass}`}>{st.dot} {st.label}</span>
+                                      {isManager && (
+                                        <div className="flex items-center gap-1">
+                                          <select
+                                            defaultValue=""
+                                            onChange={async (e) => {
+                                              const val = e.target.value;
+                                              if (!val) return;
+                                              await saveScheduleOverride({
+                                                id: `${emp.id}_${dateStr}`,
+                                                empId: emp.id,
+                                                dateStr,
+                                                statusType: val
+                                              });
+                                              showToast(`Jadwal ${emp.name} pada ${dateStr} diubah ke ${val}!`, 'success');
+                                              // Refresh modal
+                                              setModalData(null);
+                                            }}
+                                            className="bg-white border border-slate-300 rounded-lg px-2 py-1 text-[11px] font-bold text-slate-700"
+                                          >
+                                            <option value="" disabled>Ubah Jadwal...</option>
+                                            <option value="kerja">Set Kerja</option>
+                                            <option value="libur">Set Libur</option>
+                                            <option value="sakit">Set Sakit</option>
+                                            <option value="cuti">Set Cuti</option>
+                                            <option value="izin">Set Izin</option>
+                                          </select>
+                                        </div>
+                                      )}
+                                    </div>
                                   </div>
                                 );
                               });
-                              setModalData({ title: `📅 ${formatIndoDate(parseDateStr(dateStr))}`, content: <div className="space-y-2.5">{rows}</div> });
+                              setModalData({ title: `📅 ${formatIndoDate(parseDateStr(dateStr))} ${isManager ? '(Klik dropdown untuk edit per hari)' : ''}`, content: <div className="space-y-3">{rows}</div> });
                             }}
                             className={`min-h-[78px] sm:min-h-[96px] p-1.5 rounded-xl border text-left flex flex-col justify-between transition hover:border-red-400 ${isToday ? 'bg-red-50/60 border-red-500 ring-1 ring-red-400' : 'bg-white border-slate-200'}`}
                           >
@@ -1257,38 +1290,26 @@ export default function App() {
                     })()}
                   </div>
                 </div>
-
-                <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
-                  <div className="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-2.5">🎨 Legenda Warna & Simbol</div>
-                  <div className="flex flex-wrap gap-2 text-xs font-bold">
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">🟢 Hadir / Kerja</span>
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-200">🟡 Terlambat</span>
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-100 text-blue-800 border border-blue-200">🔵 Libur Rutin (5-1)</span>
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-100 text-sky-800 border border-sky-200">🔄 Ganti Libur</span>
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-purple-100 text-purple-800 border border-purple-200">🟣 Izin</span>
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-100 text-rose-800 border border-rose-200">🔴 Sakit</span>
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-orange-100 text-orange-800 border border-orange-200">🟠 Cuti</span>
-                  </div>
-                </div>
               </div>
             )}
 
-            {/* ==================== TAB: PENGAJUAN ==================== */}
+            {/* TAB: PENGAJUAN */}
             {activeTab === 'pengajuan' && (
               <div className="space-y-5 animate-fade-in">
                 <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5">
                   <div className="flex items-center justify-between mb-4">
                     <div>
                       <h2 className="text-base sm:text-lg font-extrabold text-slate-900">📝 Form Pengajuan Karyawan</h2>
-                      <p className="text-xs text-slate-500">Ajukan pertukaran libur, izin, sakit dengan surat dokter, atau cuti tahunan.</p>
+                      <p className="text-xs text-slate-500">Ajukan absen susulan hari terlewat, tukar libur, izin, sakit, atau cuti.</p>
                     </div>
                     <span className="px-3 py-1 rounded-full bg-red-100 text-red-800 text-xs font-extrabold border border-red-200">
                       Sisa Cuti: {getRemainingCuti(user.id)} Hari
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 mb-5">
                     {[
+                      { id: 'absen_terlewat', icon: <History className="w-4 h-4" />, label: 'Absen Terlewat' },
                       { id: 'ganti_libur', icon: <RotateCcw className="w-4 h-4" />, label: 'Ganti Libur' },
                       { id: 'izin', icon: <FileText className="w-4 h-4" />, label: 'Izin' },
                       { id: 'sakit', icon: <AlertCircle className="w-4 h-4" />, label: 'Sakit' },
@@ -1307,7 +1328,25 @@ export default function App() {
                   </div>
 
                   <form onSubmit={submitRequest} className="space-y-4">
-                    {selectedRequestType === 'ganti_libur' ? (
+                    {selectedRequestType === 'absen_terlewat' ? (
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1">Tanggal Absen Terlewat</label>
+                          <input type="date" required value={reqPastDate} onChange={e => setReqPastDate(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm" />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1">Tipe Absen</label>
+                          <select value={reqPastType} onChange={e => setReqPastType(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm">
+                            <option value="masuk">Absen Masuk</option>
+                            <option value="pulang">Absen Pulang</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1">Jam Kejadian</label>
+                          <input type="time" required value={reqPastTime} onChange={e => setReqPastTime(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm" />
+                        </div>
+                      </div>
+                    ) : selectedRequestType === 'ganti_libur' ? (
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
                           <label className="block text-xs font-bold text-slate-700 mb-1">Tanggal Libur Asal (Masuk Kerja)</label>
@@ -1366,7 +1405,13 @@ export default function App() {
                   <h2 className="text-base font-extrabold text-slate-900">📦 Riwayat Pengajuan Saya</h2>
                   <div className="space-y-2.5">
                     {requests.filter((r: any) => r.empId === user.id).map((req: any) => {
-                      const typeMap: Record<string, { l: string; c: string }> = { ganti_libur: { l: 'Ganti Libur', c: 'bg-purple-100 text-purple-800' }, izin: { l: 'Izin', c: 'bg-orange-100 text-orange-800' }, sakit: { l: 'Sakit', c: 'bg-rose-100 text-rose-800' }, cuti: { l: 'Cuti', c: 'bg-cyan-100 text-cyan-800' } };
+                      const typeMap: Record<string, { l: string; c: string }> = {
+                        absen_terlewat: { l: 'Absen Terlewat', c: 'bg-indigo-100 text-indigo-800' },
+                        ganti_libur: { l: 'Ganti Libur', c: 'bg-purple-100 text-purple-800' },
+                        izin: { l: 'Izin', c: 'bg-orange-100 text-orange-800' },
+                        sakit: { l: 'Sakit', c: 'bg-rose-100 text-rose-800' },
+                        cuti: { l: 'Cuti', c: 'bg-cyan-100 text-cyan-800' }
+                      };
                       const statusMap: Record<string, { l: string; c: string }> = { menunggu: { l: '⏳ Menunggu', c: 'bg-amber-100 text-amber-800' }, disetujui: { l: '✅ Disetujui', c: 'bg-emerald-100 text-emerald-800' }, ditolak: { l: '❌ Ditolak', c: 'bg-rose-100 text-rose-800' } };
                       const tm = typeMap[req.type] || { l: req.type, c: 'bg-slate-100 text-slate-800' };
                       const sm = statusMap[req.status] || { l: req.status, c: 'bg-slate-100 text-slate-800' };
@@ -1379,16 +1424,11 @@ export default function App() {
                               <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${sm.c}`}>{sm.l}</span>
                             </div>
                             <div className="text-xs text-slate-600">
-                              {req.type === 'ganti_libur' ? `Asal: ${req.origOffDate} ➔ Pengganti: ${req.newOffDate}` : `${req.startDate} s/d ${req.endDate}`}
+                              {req.type === 'absen_terlewat' ? `Tanggal: ${req.pastDate} (${req.pastType}) pukul ${req.pastTime}` : (req.type === 'ganti_libur' ? `Asal: ${req.origOffDate} ➔ Pengganti: ${req.newOffDate}` : `${req.startDate} s/d ${req.endDate}`)}
                             </div>
                             <div className="text-xs text-slate-500 italic">"{req.reason}"</div>
                             {req.managerNote && <div className="text-[11px] text-red-700 font-semibold">Catatan Manajer: {req.managerNote}</div>}
                           </div>
-                          {req.doctorFileData && (
-                            <button onClick={() => setModalData({ title: '🏥 Surat Dokter', content: <img src={req.doctorFileData} className="w-full rounded-xl" /> })} className="px-3 py-1.5 rounded-xl bg-rose-100 text-rose-800 text-xs font-bold">
-                              Lihat Surat
-                            </button>
-                          )}
                         </div>
                       );
                     })}
@@ -1400,14 +1440,14 @@ export default function App() {
               </div>
             )}
 
-            {/* ==================== TAB: PERSETUJUAN (MANAGER ONLY) ==================== */}
+            {/* TAB: PERSETUJUAN (MANAGER ONLY) */}
             {activeTab === 'persetujuan' && isManager && (
               <div className="space-y-4 animate-fade-in">
                 <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-4">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div>
                       <h2 className="text-base sm:text-lg font-extrabold text-slate-900">✅ Persetujuan Pengajuan Tim</h2>
-                      <p className="text-xs text-slate-500">Setujui atau tolak pengajuan cuti, izin, sakit, atau ganti libur karyawan.</p>
+                      <p className="text-xs text-slate-500">Setujui pengajuan absen terlewat, cuti, izin, atau ganti libur karyawan.</p>
                     </div>
                     <select value={approvalStatusFilter} onChange={e => setApprovalStatusFilter(e.target.value)} className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold">
                       <option value="menunggu">Menunggu Review</option>
@@ -1420,7 +1460,13 @@ export default function App() {
                   <div className="space-y-3">
                     {requests.filter((r: any) => approvalStatusFilter === 'all' || r.status === approvalStatusFilter).map((req: any) => {
                       const emp = accounts.find((a: any) => a.id === req.empId) || { name: req.empId };
-                      const typeMap: Record<string, { l: string; c: string }> = { ganti_libur: { l: 'Ganti Libur', c: 'bg-purple-100 text-purple-800' }, izin: { l: 'Izin', c: 'bg-orange-100 text-orange-800' }, sakit: { l: 'Sakit', c: 'bg-rose-100 text-rose-800' }, cuti: { l: 'Cuti', c: 'bg-cyan-100 text-cyan-800' } };
+                      const typeMap: Record<string, { l: string; c: string }> = {
+                        absen_terlewat: { l: 'Absen Terlewat', c: 'bg-indigo-100 text-indigo-800' },
+                        ganti_libur: { l: 'Ganti Libur', c: 'bg-purple-100 text-purple-800' },
+                        izin: { l: 'Izin', c: 'bg-orange-100 text-orange-800' },
+                        sakit: { l: 'Sakit', c: 'bg-rose-100 text-rose-800' },
+                        cuti: { l: 'Cuti', c: 'bg-cyan-100 text-cyan-800' }
+                      };
                       const statusMap: Record<string, { l: string; c: string }> = { menunggu: { l: '⏳ Menunggu', c: 'bg-amber-100 text-amber-800' }, disetujui: { l: '✅ Disetujui', c: 'bg-emerald-100 text-emerald-800' }, ditolak: { l: '❌ Ditolak', c: 'bg-rose-100 text-rose-800' } };
                       const tm = typeMap[req.type] || { l: req.type, c: 'bg-slate-100 text-slate-800' };
                       const sm = statusMap[req.status] || { l: req.status, c: 'bg-slate-100 text-slate-800' };
@@ -1434,17 +1480,12 @@ export default function App() {
                               <span className="font-extrabold text-sm text-slate-900">{emp.name}</span>
                             </div>
                             <div className="text-xs text-slate-600">
-                              {req.type === 'ganti_libur' ? `Asal: ${req.origOffDate} ➔ Pengganti: ${req.newOffDate}` : `${req.startDate} s/d ${req.endDate}`}
+                              {req.type === 'absen_terlewat' ? `Tanggal: ${req.pastDate} (${req.pastType}) pukul ${req.pastTime}` : (req.type === 'ganti_libur' ? `Asal: ${req.origOffDate} ➔ Pengganti: ${req.newOffDate}` : `${req.startDate} s/d ${req.endDate}`)}
                             </div>
                             <div className="text-xs text-slate-500 italic">"{req.reason}"</div>
                             {req.managerNote && <div className="text-[11px] text-red-700 font-semibold">Catatan: {req.managerNote}</div>}
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
-                            {req.doctorFileData && (
-                              <button onClick={() => setModalData({ title: '🏥 Surat Dokter', content: <img src={req.doctorFileData} className="w-full rounded-xl" /> })} className="px-3 py-1.5 rounded-xl bg-rose-100 text-rose-800 text-xs font-bold">
-                                Surat
-                              </button>
-                            )}
                             {req.status === 'menunggu' && (
                               <>
                                 <button
@@ -1460,8 +1501,28 @@ export default function App() {
                                             req.status = 'disetujui';
                                             req.managerNote = val;
                                             await saveRequestData(req);
+
+                                            if (req.type === 'absen_terlewat') {
+                                              const attRec = {
+                                                id: `att-${req.empId}-${Date.now()}`,
+                                                empId: req.empId,
+                                                dateStr: req.pastDate,
+                                                type: req.pastType,
+                                                timeStr: req.pastTime,
+                                                status: 'tepat',
+                                                lateMinutes: 0,
+                                                outOfArea: false,
+                                                lat: settings.lat,
+                                                lng: settings.lng,
+                                                distanceM: 0,
+                                                photoDataUrl: 'https://images.unsplash.com/photo-1521737711867-e3b97375f902?w=600&auto=format&fit=crop&q=60',
+                                                createdAt: new Date().toISOString()
+                                              };
+                                              await saveAttendanceData(attRec);
+                                            }
+
                                             setModalData(null);
-                                            showToast('Pengajuan disetujui!', 'success');
+                                            showToast('Pengajuan disetujui & absensi dicatat!', 'success');
                                           }} className="w-full py-2.5 rounded-xl bg-emerald-600 text-white font-bold text-xs">Konfirmasi Setuju</button>
                                         </div>
                                       )
@@ -1493,7 +1554,7 @@ export default function App() {
               </div>
             )}
 
-            {/* ==================== TAB: REKAP (MANAGER ONLY) ==================== */}
+            {/* TAB: REKAP */}
             {activeTab === 'rekap' && isManager && (
               <div className="space-y-4 animate-fade-in">
                 <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-4">
@@ -1594,12 +1655,12 @@ export default function App() {
               </div>
             )}
 
-            {/* ==================== TAB: PENGATURAN (MANAGER ONLY) ==================== */}
+            {/* TAB: PENGATURAN */}
             {activeTab === 'pengaturan' && isManager && (
               <div className="space-y-5 animate-fade-in">
                 <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5">
                   <h2 className="text-base sm:text-lg font-extrabold text-slate-900 mb-1">⚙️ Pengaturan Toko & Lokasi GPS</h2>
-                  <p className="text-xs text-slate-500 mb-4">Atur parameter operasional toko dan titik geofence absensi.</p>
+                  <p className="text-xs text-slate-500 mb-4">Atur parameter operasional toko dan radius geofence (diperbesar ke 500m+ agar staff mudah terdeteksi).</p>
 
                   <form onSubmit={async (e) => {
                     e.preventDefault();
@@ -1634,7 +1695,7 @@ export default function App() {
                     </div>
                     <div>
                       <label className="block text-xs font-bold text-slate-700 mb-1.5">Radius Geofence (Meter)</label>
-                      <input type="number" name="radiusMeters" defaultValue={settings.radiusMeters} required className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm" />
+                      <input type="number" name="radiusMeters" defaultValue={settings.radiusMeters || 500} required className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm" />
                     </div>
                     <div>
                       <label className="block text-xs font-bold text-slate-700 mb-1.5">Anchor Siklus 5-1</label>
@@ -1667,131 +1728,12 @@ export default function App() {
                     </div>
                   </form>
                 </div>
-
-                {/* Manage Accounts */}
-                <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-4">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div>
-                      <h2 className="text-base sm:text-lg font-extrabold text-slate-900">👥 Kelola Akun Karyawan</h2>
-                      <p className="text-xs text-slate-500">Tambah akun baru atau reset PIN ke <code className="font-bold">123456</code>.</p>
-                    </div>
-                    <button onClick={() => {
-                      setModalData({
-                        title: '➕ Tambah Karyawan Baru',
-                        content: (
-                          <form onSubmit={async (e) => {
-                            e.preventDefault();
-                            const f = e.currentTarget;
-                            const id = (f.elements.namedItem('id') as HTMLInputElement).value.toUpperCase();
-                            const username = (f.elements.namedItem('username') as HTMLInputElement).value.toLowerCase();
-                            if (accounts.some((a: any) => a.id === id || a.username === username)) {
-                              showToast('ID atau username sudah digunakan.', 'error');
-                              return;
-                            }
-                            await saveAccountData({
-                              id,
-                              username,
-                              pin: '123456',
-                              name: (f.elements.namedItem('name') as HTMLInputElement).value,
-                              jabatan: (f.elements.namedItem('jabatan') as HTMLInputElement).value,
-                              role: 'staff',
-                              offset: Number((f.elements.namedItem('offset') as HTMLInputElement).value),
-                              annualLeave: 12,
-                              active: true
-                            });
-                            setModalData(null);
-                            showToast('Karyawan baru ditambahkan!', 'success');
-                          }} className="space-y-3">
-                            <div>
-                              <label className="block text-xs font-bold text-slate-700 mb-1">Nama Lengkap</label>
-                              <input type="text" name="name" required className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm" />
-                            </div>
-                            <div className="grid grid-cols-2 gap-2">
-                              <div>
-                                <label className="block text-xs font-bold text-slate-700 mb-1">Username</label>
-                                <input type="text" name="username" required className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm" />
-                              </div>
-                              <div>
-                                <label className="block text-xs font-bold text-slate-700 mb-1">Inisial ID (2 huruf)</label>
-                                <input type="text" name="id" required maxLength={3} className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm uppercase" />
-                              </div>
-                            </div>
-                            <div className="grid grid-cols-2 gap-2">
-                              <div>
-                                <label className="block text-xs font-bold text-slate-700 mb-1">Jabatan</label>
-                                <input type="text" name="jabatan" required placeholder="Kasir" className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm" />
-                              </div>
-                              <div>
-                                <label className="block text-xs font-bold text-slate-700 mb-1">Offset 5-1 (0-5)</label>
-                                <input type="number" name="offset" min={0} max={5} defaultValue={1} required className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm" />
-                              </div>
-                            </div>
-                            <button type="submit" className="w-full py-2.5 rounded-xl bg-red-600 text-white font-bold text-xs mt-2">Simpan Akun</button>
-                          </form>
-                        )
-                      });
-                    }} className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-sm">
-                      ➕ Tambah Karyawan
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                    {accounts.map((acc: any) => {
-                      const active = acc.active !== false;
-                      return (
-                        <div key={acc.id} className={`p-4 rounded-2xl border ${active ? 'border-slate-200 bg-slate-50' : 'border-rose-200 bg-rose-50/40'} space-y-2.5`}>
-                          <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-2.5">
-                              <div className="w-9 h-9 rounded-xl bg-slate-900 text-white font-extrabold text-xs flex items-center justify-center">{acc.id}</div>
-                              <div>
-                                <div className="font-extrabold text-sm text-slate-900">{acc.name}</div>
-                                <div className="text-[11px] text-slate-500">{acc.jabatan} • @{acc.username}</div>
-                              </div>
-                            </div>
-                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${active ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}`}>
-                              {active ? 'Aktif' : 'Nonaktif'}
-                            </span>
-                          </div>
-                          <div className="flex items-center justify-between pt-2 border-t border-slate-200 text-xs">
-                            <span className="text-slate-600">Offset: <strong>{acc.offset}</strong></span>
-                            <div className="flex gap-1.5">
-                              <button onClick={async () => {
-                                acc.pin = '123456';
-                                await saveAccountData(acc);
-                                showToast(`PIN ${acc.name} direset ke 123456`, 'success');
-                              }} className="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800 font-bold text-[11px]">Reset PIN</button>
-                              {acc.role !== 'manager' && (
-                                <button onClick={async () => {
-                                  acc.active = !active;
-                                  await saveAccountData(acc);
-                                  showToast(`Akun ${acc.name} ${acc.active ? 'diaktifkan' : 'dinonaktifkan'}`, 'success');
-                                }} className={`px-2.5 py-1 rounded-lg font-bold text-[11px] ${active ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800'}`}>
-                                  {active ? 'Nonaktif' : 'Aktifkan'}
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
               </div>
             )}
 
-            {/* ==================== TAB: PROFIL ==================== */}
+            {/* TAB: PROFIL */}
             {activeTab === 'profil' && (
               <div className="space-y-5 animate-fade-in">
-                {user.pin === '123456' && (
-                  <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-3">
-                    <AlertCircle className="w-5 h-5 text-amber-600 shrink-0" />
-                    <div>
-                      <div className="font-extrabold text-sm">Keamanan Akun: PIN Bawaan</div>
-                      <p className="text-amber-800 mt-0.5">Anda masih menggunakan PIN bawaan (123456). Segera ubah melalui form di bawah.</p>
-                    </div>
-                  </div>
-                )}
-
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
                   <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
                     <div className="flex items-center gap-3.5">
@@ -1842,7 +1784,6 @@ export default function App() {
                     </button>
                   </div>
 
-                  {/* Change PIN Form */}
                   <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
                     <h2 className="text-base font-extrabold text-slate-900 mb-1">🔑 Ganti Password / PIN</h2>
                     <p className="text-xs text-slate-500 mb-4">Ubah PIN login akun Anda untuk keamanan privasi.</p>
