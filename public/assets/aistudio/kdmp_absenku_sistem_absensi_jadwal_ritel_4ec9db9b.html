@@ -1,0 +1,1992 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KDMP AbsenKu — Sistem Absensi & Jadwal Ritel</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Plus Jakarta Sans & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'Inter', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-in { animation: fadeIn 0.25s ease-out forwards; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-slate-50 text-slate-800">
+
+  <!-- ==================== LOGIN SCREEN ==================== -->
+  <div id="login-screen" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-900 via-slate-800 to-emerald-950">
+    <div class="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-200/80 overflow-hidden animate-fade-in">
+      <!-- Top Brand Header -->
+      <div class="bg-gradient-to-r from-emerald-600 to-teal-600 p-6 text-center text-white">
+        <div class="w-16 h-16 mx-auto rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center text-3xl font-extrabold shadow-inner mb-3 border border-white/30">
+          K
+        </div>
+        <h1 class="text-2xl font-extrabold tracking-tight">KDMP AbsenKu</h1>
+        <p class="text-xs text-emerald-100 mt-1 font-medium">Sistem Absensi Real-Time & Jadwal Kerja Ritel</p>
+        <div id="login-sync-pill" class="inline-flex items-center gap-1.5 mt-3 px-3 py-1 rounded-full bg-black/20 text-[11px] font-bold">
+          <span class="w-2 h-2 rounded-full bg-amber-300 animate-pulse"></span>
+          <span>Menghubungkan...</span>
+        </div>
+      </div>
+
+      <!-- Login Form -->
+      <div class="p-6 sm:p-7 space-y-5">
+        <form id="login-form" onsubmit="handleLogin(event)" class="space-y-4">
+          <div>
+            <label for="login-username" class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-1.5">Username</label>
+            <input type="text" id="login-username" required autocomplete="username" placeholder="Masukkan username (cth: bait)"
+              class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition" />
+          </div>
+
+          <div>
+            <label for="login-pin" class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-1.5">Password / PIN</label>
+            <div class="relative">
+              <input type="password" id="login-pin" required autocomplete="current-password" placeholder="Masukkan PIN / Password"
+                class="w-full rounded-xl border border-slate-300 pl-4 pr-12 py-3 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition" />
+              <button type="button" onclick="togglePasswordVisibility('login-pin', 'login-eye-icon')"
+                class="absolute inset-y-0 right-0 px-3.5 flex items-center text-slate-400 hover:text-slate-700 transition" aria-label="Lihat/Sembunyikan PIN">
+                <span id="login-eye-icon" class="text-lg">👁️</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="login-error" class="hidden p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold flex items-center gap-2">
+            <span>⚠️</span> <span id="login-error-text">Username atau PIN salah.</span>
+          </div>
+
+          <button type="submit"
+            class="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm shadow-lg shadow-emerald-600/25 transition active:scale-[0.99]">
+            🔐 Masuk ke Akun
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MAIN APP SHELL (HIDDEN UNTIL LOGGED IN) ==================== -->
+  <div id="app-shell" class="hidden min-h-screen flex flex-col pb-20 md:pb-6">
+
+    <!-- HEADER (TOP BAR) -->
+    <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-sm">
+      <div class="max-w-6xl mx-auto px-3 sm:px-6 py-3 flex items-center justify-between gap-3">
+        <!-- Brand & Sync Status -->
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-md font-extrabold text-lg shrink-0">
+            K
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 truncate">
+                KDMP <span class="text-emerald-600">AbsenKu</span>
+              </h1>
+              <span id="header-sync-badge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200 shrink-0">
+                <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span> Lokal
+              </span>
+            </div>
+            <p class="text-[11px] text-slate-500 font-medium truncate" id="header-store-name">Toko Ritel KDMP</p>
+          </div>
+        </div>
+
+        <!-- Logged-In User Info & Logout -->
+        <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+          <div class="text-right hidden sm:block">
+            <div id="header-user-name" class="text-xs sm:text-sm font-extrabold text-slate-900 leading-tight">-</div>
+            <div id="header-user-role" class="text-[11px] font-semibold text-emerald-600">-</div>
+          </div>
+          <button onclick="switchTab('profil')" class="w-9 h-9 rounded-xl bg-slate-900 text-white font-extrabold text-xs flex items-center justify-center shadow-sm hover:bg-emerald-600 transition" id="header-user-avatar" title="Profil & Ganti PIN">
+            -
+          </button>
+          <button onclick="openLogoutModal()" class="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition flex items-center gap-1" title="Keluar">
+            <span>🚪</span> <span class="hidden sm:inline">Keluar</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- DESKTOP TOP NAVIGATION BAR -->
+      <nav class="hidden md:block max-w-6xl mx-auto px-6 pb-2.5 pt-1">
+        <div id="desktop-nav-container" class="flex items-center gap-2 overflow-x-auto no-scrollbar">
+          <!-- Populated dynamically based on role -->
+        </div>
+      </nav>
+    </header>
+
+    <!-- MAIN CONTENT -->
+    <main class="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-6 py-5 space-y-6">
+
+      <!-- ==================== TAB: ABSEN ==================== -->
+      <section id="tab-absen" class="tab-section hidden space-y-5 animate-fade-in">
+        <!-- Top Row: Live Clock + Personal Schedule -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div class="bg-gradient-to-br from-slate-900 via-slate-800 to-emerald-950 text-white rounded-2xl p-5 shadow-md flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-semibold uppercase tracking-wider text-emerald-300">Waktu Real-Time (WIB)</span>
+                <span class="inline-flex items-center gap-1.5 text-xs bg-white/10 px-2.5 py-1 rounded-full">
+                  <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Live
+                </span>
+              </div>
+              <div id="live-clock" class="text-3xl sm:text-4xl font-extrabold tracking-tight tabular-nums">--:--:--</div>
+              <div id="live-date" class="text-sm text-slate-300 mt-1 font-medium">Memuat tanggal...</div>
+            </div>
+            <div id="my-today-schedule-card" class="mt-4 pt-4 border-t border-white/15">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+
+          <!-- Manager Only: Team Today Summary Dashboard / Staff: Personal Quick Info -->
+          <div id="absen-right-panel" class="lg:col-span-2 bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex flex-col justify-between">
+            <!-- Populated by JS based on role -->
+          </div>
+        </div>
+
+        <!-- Camera & GPS Attendance Card -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="p-4 sm:p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <h2 class="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
+                <span>📸</span> Kamera Absen Real-Time & Tag Lokasi
+              </h2>
+              <p class="text-xs sm:text-sm text-slate-500">Foto otomatis diberi watermark permanen nama, jabatan, waktu WIB, koordinat GPS & jarak toko.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button onclick="startCameraAndGPS()" id="btn-open-camera"
+                class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm transition flex items-center gap-2">
+                <span>📷</span> Buka Kamera & GPS
+              </button>
+              <button onclick="switchCameraFacing()" id="btn-switch-camera" disabled
+                class="px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-700 border border-slate-200 text-xs sm:text-sm font-bold transition flex items-center gap-1.5 disabled:cursor-not-allowed">
+                <span>🔄</span> Putar Kamera
+              </button>
+            </div>
+          </div>
+
+          <!-- Permission Guide Banner (Shown if Camera or GPS is denied/unavailable) -->
+          <div id="permission-guide-box" class="hidden mx-4 sm:mx-5 mt-4 p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs space-y-1.5">
+            <div class="font-extrabold flex items-center gap-1.5 text-sm">⚠️ Izin Kamera atau Lokasi GPS Dibutuhkan</div>
+            <p id="permission-guide-msg" class="text-rose-700">Akses kamera dan GPS asli wajib diaktifkan untuk melakukan absensi.</p>
+            <ol class="list-decimal list-inside text-rose-700 space-y-0.5 pt-1">
+              <li>Klik ikon <strong>Gembok 🔒</strong> atau <strong>Pengaturan Situs</strong> di bilah alamat browser.</li>
+              <li>Ubah izin <strong>Kamera</strong> dan <strong>Lokasi</strong> menjadi <strong>Izinkan (Allow)</strong>.</li>
+              <li>Muat ulang halaman ini lalu klik <strong>Buka Kamera & GPS</strong> kembali.</li>
+            </ol>
+          </div>
+
+          <div class="p-4 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            <!-- Camera Viewport -->
+            <div class="lg:col-span-7">
+              <div class="relative w-full aspect-[4/3] bg-slate-900 rounded-2xl overflow-hidden shadow-inner border border-slate-200 flex items-center justify-center">
+                <div id="camera-placeholder" class="text-center p-6 text-slate-400">
+                  <div class="text-5xl mb-3">📷</div>
+                  <p class="text-sm font-bold text-slate-200">Kamera Belum Aktif</p>
+                  <p class="text-xs text-slate-400 mt-1 max-w-xs mx-auto">
+                    Klik <strong>"Buka Kamera & GPS"</strong> untuk mengaktifkan kamera dan deteksi lokasi secara real-time.
+                  </p>
+                </div>
+                <video id="camera-video" autoplay playsinline muted class="hidden w-full h-full object-cover transform scale-x-[-1]"></video>
+
+                <!-- Live Watermark Preview Overlay -->
+                <div id="camera-overlay" class="hidden absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/55 to-transparent p-3.5 sm:p-4 text-white pointer-events-none">
+                  <div class="flex items-end justify-between gap-2">
+                    <div class="space-y-0.5">
+                      <div class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-emerald-500/90 text-[10px] sm:text-xs font-extrabold tracking-wide uppercase">
+                        📍 <span id="ov-store-name">TOKO RITEL KDMP</span>
+                      </div>
+                      <div class="text-sm sm:text-base font-extrabold leading-tight" id="ov-user-name">-</div>
+                      <div class="text-[11px] sm:text-xs text-slate-200" id="ov-user-role">-</div>
+                    </div>
+                    <div class="text-right space-y-0.5">
+                      <div class="text-sm sm:text-base font-extrabold tabular-nums text-amber-300" id="ov-time">--:--:-- WIB</div>
+                      <div class="text-[10px] sm:text-xs text-slate-200" id="ov-date">-</div>
+                      <div class="text-[10px] font-mono text-emerald-300" id="ov-gps">GPS: Mencari...</div>
+                    </div>
+                  </div>
+                </div>
+
+                <div id="camera-live-pill" class="hidden absolute top-3 left-3 px-2.5 py-1 rounded-full bg-black/60 backdrop-blur-sm text-white text-xs font-bold flex items-center gap-1.5">
+                  <span class="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
+                  <span id="camera-mode-label">LIVE KAMERA</span>
+                </div>
+              </div>
+              <canvas id="capture-canvas" class="hidden"></canvas>
+            </div>
+
+            <!-- GPS Info & Action Buttons -->
+            <div class="lg:col-span-5 space-y-4">
+              <div class="bg-slate-50 rounded-2xl p-4 border border-slate-200 space-y-2.5">
+                <div class="flex items-center justify-between">
+                  <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">📍 Status Lokasi GPS</h3>
+                  <span id="gps-status-badge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-200 text-slate-600">Belum Aktif</span>
+                </div>
+                <div class="grid grid-cols-2 gap-2 text-xs">
+                  <div class="bg-white p-2.5 rounded-xl border border-slate-200">
+                    <div class="text-slate-400 text-[10px] font-semibold">Koordinat</div>
+                    <div id="gps-coords" class="font-mono font-bold text-slate-800 truncate">-</div>
+                  </div>
+                  <div class="bg-white p-2.5 rounded-xl border border-slate-200">
+                    <div class="text-slate-400 text-[10px] font-semibold">Jarak & Akurasi</div>
+                    <div id="gps-distance" class="font-bold text-slate-800 truncate">-</div>
+                  </div>
+                </div>
+                <div class="flex items-center justify-between pt-1">
+                  <a id="gps-maps-link" href="#" target="_blank" rel="noopener noreferrer"
+                    class="hidden text-xs font-bold text-sky-600 hover:text-sky-700 underline flex items-center gap-1">
+                    🗺️ Buka Google Maps
+                  </a>
+                  <button onclick="refreshGPS()" class="text-xs font-bold text-slate-600 hover:text-emerald-600 ml-auto">
+                    🔄 Perbarui GPS
+                  </button>
+                </div>
+              </div>
+
+              <div class="space-y-2.5">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button onclick="captureAttendance('masuk')" id="btn-absen-masuk" disabled
+                    class="w-full py-3.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-400 text-white font-extrabold text-sm shadow-md transition flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed">
+                    <span>🟢</span> Absen Masuk
+                  </button>
+                  <button onclick="captureAttendance('pulang')" id="btn-absen-pulang" disabled
+                    class="w-full py-3.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-400 text-white font-extrabold text-sm shadow-md transition flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed">
+                    <span>🔵</span> Absen Pulang
+                  </button>
+                </div>
+                <div class="text-xs text-slate-500 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                  💡 Jam kerja: <strong id="hint-work-hours">08:00 - 17:00</strong> • Toleransi: <strong id="hint-tolerance">15</strong> mnt • Radius: <strong id="hint-radius">100</strong> m.
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Attendance History Gallery -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+            <div>
+              <h2 class="text-base sm:text-lg font-extrabold text-slate-900" id="gallery-title">🖼️ Riwayat Foto Absensi Saya</h2>
+              <p class="text-xs text-slate-500">Klik foto untuk memperbesar dan melihat detail watermark lokasi</p>
+            </div>
+            <select id="gallery-filter" onchange="renderAttendanceGallery()"
+              class="hidden bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+              <option value="all">Semua Karyawan</option>
+            </select>
+          </div>
+          <div id="attendance-gallery" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB: KALENDER ==================== -->
+      <section id="tab-kalender" class="tab-section hidden space-y-4 animate-fade-in">
+        <!-- Calendar Grid -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
+            <div class="flex items-center gap-2">
+              <button onclick="changeCalendarMonth(-1)" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold transition">◀</button>
+              <h2 id="calendar-month-title" class="text-base sm:text-lg font-extrabold text-slate-900 min-w-[160px] text-center">-</h2>
+              <button onclick="changeCalendarMonth(1)" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold transition">▶</button>
+              <button onclick="goToCurrentMonth()" class="ml-1 px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold border border-emerald-200 transition">Bulan Ini</button>
+            </div>
+            <div id="calendar-filter-bar" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 md:pb-0">
+              <!-- Populated dynamically -->
+            </div>
+          </div>
+
+          <p class="text-xs text-slate-500 mb-3">
+            💡 Rotasi otomatis <strong>5 hari kerja, 1 hari libur bergantian</strong>. Klik tanggal mana saja untuk melihat detail petugas & status absensi.
+          </p>
+
+          <div class="grid grid-cols-7 gap-1 sm:gap-2 text-center text-xs font-extrabold text-slate-500 mb-2">
+            <div class="py-1.5">Min</div><div class="py-1.5">Sen</div><div class="py-1.5">Sel</div><div class="py-1.5">Rab</div><div class="py-1.5">Kam</div><div class="py-1.5">Jum</div><div class="py-1.5">Sab</div>
+          </div>
+          <div id="calendar-grid" class="grid grid-cols-7 gap-1 sm:gap-2"></div>
+        </div>
+
+        <!-- Legend Bar (Below Calendar) -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <div class="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-2.5">🎨 Legenda Warna & Simbol</div>
+          <div class="flex flex-wrap gap-2 text-xs font-bold">
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">🟢 Hadir / Kerja</span>
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-200">🟡 Terlambat</span>
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-100 text-blue-800 border border-blue-200">🔵 Libur Rutin (5-1)</span>
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-100 text-sky-800 border border-sky-200">🔄 Ganti Libur</span>
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-purple-100 text-purple-800 border border-purple-200">🟣 Izin</span>
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-100 text-rose-800 border border-rose-200">🔴 Sakit (Surat Dokter)</span>
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-orange-100 text-orange-800 border border-orange-200">🟠 Cuti</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB: PENGATURAN (MANAGER ONLY) ==================== -->
+      <section id="tab-pengaturan" class="tab-section hidden space-y-5 animate-fade-in">
+        <!-- Store & Work Hours Settings -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5">
+          <h2 class="text-base sm:text-lg font-extrabold text-slate-900 mb-1">⚙️ Pengaturan Toko, Jam Kerja & Lokasi GPS</h2>
+          <p class="text-xs text-slate-500 mb-4">Atur jadwal standar dan titik koordinat geofence toko.</p>
+
+          <form id="settings-form" onsubmit="saveSettings(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1.5">Nama Toko</label>
+              <input type="text" id="set-store-name" required class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1.5">Jam Masuk Standar</label>
+              <input type="time" id="set-start-time" required class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1.5">Jam Pulang Standar</label>
+              <input type="time" id="set-end-time" required class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1.5">Toleransi Terlambat (Menit)</label>
+              <input type="number" id="set-tolerance" min="0" max="120" required class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1.5">Radius Geofence (Meter)</label>
+              <input type="number" id="set-radius" min="10" max="5000" required class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1.5">Tanggal Awal Siklus 5-1</label>
+              <input type="date" id="set-anchor-date" required class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm" />
+            </div>
+            <div class="grid grid-cols-2 gap-2 sm:col-span-2 lg:col-span-3">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1.5">Latitude Toko</label>
+                <input type="number" step="any" id="set-lat" required class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-xs font-mono" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1.5">Longitude Toko</label>
+                <input type="number" step="any" id="set-lng" required class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-xs font-mono" />
+              </div>
+            </div>
+            <div class="sm:col-span-2 lg:col-span-3 flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
+              <button type="button" onclick="useMyCurrentLocationForStore()"
+                class="px-4 py-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold transition">
+                📍 Gunakan Lokasi Saya Saat Ini
+              </button>
+              <button type="submit"
+                class="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-extrabold shadow-sm transition">
+                💾 Simpan Pengaturan
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Manage Employee Accounts -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base sm:text-lg font-extrabold text-slate-900">👥 Kelola Akun Karyawan</h2>
+              <p class="text-xs text-slate-500">Tambah karyawan baru, reset PIN ke <code class="font-bold">123456</code>, atau atur offset rotasi 5-1.</p>
+            </div>
+            <button onclick="openAddEmployeeModal()"
+              class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-sm transition">
+              ➕ Tambah Karyawan
+            </button>
+          </div>
+          <div id="manage-accounts-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB: PROFIL & GANTI PIN ==================== -->
+      <section id="tab-profil" class="tab-section hidden space-y-5 animate-fade-in">
+        <!-- Default PIN Security Reminder -->
+        <div id="default-pin-warning" class="hidden p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-3 shadow-sm">
+          <span class="text-lg leading-none">🛡️</span>
+          <div>
+            <div class="font-extrabold text-sm">Keamanan Akun: Anda Masih Menggunakan PIN Bawaan</div>
+            <p class="text-amber-800 mt-0.5">Demi keamanan akun Anda, segera ubah PIN bawaan (123456) menjadi PIN pribadi pada form di bawah ini.</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <!-- Profile Info & Monthly Personal Summary -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+            <div class="flex items-center gap-3.5">
+              <div id="profil-avatar" class="w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white font-extrabold text-xl flex items-center justify-center shadow-md">-</div>
+              <div>
+                <h2 id="profil-name" class="text-lg font-extrabold text-slate-900">-</h2>
+                <p id="profil-role" class="text-xs font-semibold text-emerald-600">-</p>
+                <p class="text-xs text-slate-400 mt-0.5">Username: <strong id="profil-username" class="text-slate-700">-</strong></p>
+              </div>
+            </div>
+
+            <div class="pt-3 border-t border-slate-100">
+              <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-3">📊 Ringkasan Kehadiran Saya Bulan Ini</h3>
+              <div id="profil-monthly-stats" class="grid grid-cols-3 gap-2.5 text-center"></div>
+            </div>
+
+            <div class="pt-2">
+              <button onclick="openLogoutModal()"
+                class="w-full py-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-sm font-extrabold transition">
+                🚪 Keluar / Logout dari Akun
+              </button>
+            </div>
+          </div>
+
+          <!-- Change PIN Form -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+            <h2 class="text-base font-extrabold text-slate-900 mb-1">🔑 Ganti Password / PIN</h2>
+            <p class="text-xs text-slate-500 mb-4">Ubah PIN login akun Anda sendiri untuk keamanan privasi.</p>
+            <form id="change-pin-form" onsubmit="handleChangePin(event)" class="space-y-3.5">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">PIN Lama</label>
+                <input type="password" id="old-pin" required class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">PIN Baru (min. 4 karakter)</label>
+                <input type="password" id="new-pin" required minlength="4" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Konfirmasi PIN Baru</label>
+                <input type="password" id="confirm-pin" required minlength="4" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm" />
+              </div>
+              <button type="submit" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-extrabold shadow-sm transition">
+                💾 Simpan PIN Baru
+              </button>
+            </form>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- MOBILE BOTTOM NAVIGATION BAR -->
+    <nav class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-[0_-4px_12px_rgba(0,0,0,0.05)] px-1 py-1.5">
+      <div id="mobile-nav-container" class="flex items-center justify-around gap-1">
+        <!-- Populated dynamically based on role -->
+      </div>
+    </nav>
+  </div>
+
+  <!-- ==================== MODAL & TOAST ==================== -->
+  <div id="app-modal" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4" onclick="closeModalOnBackdrop(event)">
+    <div class="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200 animate-fade-in">
+      <div class="flex items-center justify-between p-4 border-b border-slate-100 sticky top-0 bg-white z-10">
+        <h3 id="modal-title" class="text-base font-extrabold text-slate-900">Detail</h3>
+        <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 font-bold">✕</button>
+      </div>
+      <div id="modal-body" class="p-4 sm:p-5"></div>
+    </div>
+  </div>
+
+  <div id="toast-container" class="fixed bottom-20 md:bottom-5 right-4 z-50 flex flex-col gap-2 max-w-sm w-[calc(100%-2rem)] pointer-events-none"></div>
+
+  <!-- ==================== APPLICATION SCRIPT (MODULE WITH FIREBASE) ==================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, updateDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // =========================================================================
+    // 1. CONSTANTS & DEFAULTS
+    // =========================================================================
+    const SESSION_KEY = 'kdmp_absenku_session_uid';
+    const HARI_ID = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+    const BULAN_ID = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+
+    const DEFAULT_ACCOUNTS = [
+      { id: 'BA', username: 'bait', pin: '123456', name: 'Bait Abilla', jabatan: 'Manajer KDMP', role: 'manager', offset: 0, annualLeave: 12, active: true },
+      { id: 'IQ', username: 'irva', pin: '123456', name: 'Irva Nurul Qolbi', jabatan: 'Kasir', role: 'staff', offset: 2, annualLeave: 12, active: true },
+      { id: 'AS', username: 'asep', pin: '123456', name: 'Asep Muhamad Sopandi', jabatan: 'Pramuniaga', role: 'staff', offset: 4, annualLeave: 12, active: true }
+    ];
+
+    const DEFAULT_SETTINGS = {
+      storeName: 'Toko Ritel KDMP',
+      startTime: '08:00',
+      endTime: '17:00',
+      toleranceMinutes: 15,
+      lat: -6.732023,
+      lng: 108.552315,
+      radiusMeters: 100,
+      anchorDate: '2026-01-01'
+    };
+
+    // =========================================================================
+    // 2. STATE & FIREBASE VARS
+    // =========================================================================
+    let db = null;
+    let fbUser = null;
+    let isCloudSync = false;
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'kdmp-absenku-default';
+
+    let state = {
+      loggedInUserId: null,
+      accounts: [...DEFAULT_ACCOUNTS],
+      settings: { ...DEFAULT_SETTINGS },
+      attendance: [],
+      requests: []
+    };
+
+    let activeTab = 'absen';
+    let calendarDate = new Date();
+    let calendarFilter = 'all';
+    let selectedRequestType = 'ganti_libur';
+    let pendingDoctorFile = null;
+
+    let videoStream = null;
+    let currentFacingMode = 'user';
+    let currentGPS = null;
+
+    // =========================================================================
+    // 3. FIREBASE INITIALIZATION & REAL-TIME SYNC
+    // =========================================================================
+    function updateSyncIndicators(cloudActive) {
+      isCloudSync = cloudActive;
+      const loginPill = document.getElementById('login-sync-pill');
+      const headerBadge = document.getElementById('header-sync-badge');
+
+      if (cloudActive) {
+        loginPill.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-300"></span><span>Cloud Sync Aktif</span>`;
+        headerBadge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0';
+        headerBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Cloud Sync`;
+      } else {
+        loginPill.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-300"></span><span>Mode Lokal</span>`;
+        headerBadge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 shrink-0';
+        headerBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> Lokal`;
+      }
+    }
+
+    async function initFirebase() {
+      try {
+        if (typeof __firebase_config === 'undefined' || !__firebase_config) {
+          updateSyncIndicators(false);
+          return;
+        }
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        db = getFirestore(app);
+
+        // RULE 3: Auth before any Firestore query
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          const cred = await signInWithCustomToken(auth, __initial_auth_token);
+          fbUser = cred.user;
+        } else {
+          const cred = await signInAnonymously(auth);
+          fbUser = cred.user;
+        }
+
+        if (!fbUser) {
+          updateSyncIndicators(false);
+          return;
+        }
+
+        updateSyncIndicators(true);
+        subscribeToFirestore();
+      } catch (err) {
+        console.warn('Fallback ke mode lokal:', err);
+        updateSyncIndicators(false);
+      }
+    }
+
+    function subscribeToFirestore() {
+      if (!db || !fbUser) return;
+
+      // 1. Accounts collection (RULE 1 & 2)
+      const accCol = collection(db, 'artifacts', appId, 'public', 'data', 'accounts');
+      onSnapshot(accCol, async snap => {
+        if (snap.empty) {
+          // Seed 3 default accounts
+          for (const acc of DEFAULT_ACCOUNTS) {
+            await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'accounts', acc.id), acc);
+          }
+          return;
+        }
+        state.accounts = snap.docs.map(d => d.data());
+        if (state.loggedInUserId) renderAll();
+      }, err => console.error('Accounts snapshot error:', err));
+
+      // 2. Settings document
+      const setDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'store_config');
+      onSnapshot(setDocRef, async snap => {
+        if (!snap.exists()) {
+          await setDoc(setDocRef, DEFAULT_SETTINGS);
+          return;
+        }
+        state.settings = { ...DEFAULT_SETTINGS, ...snap.data() };
+        if (state.loggedInUserId) renderAll();
+      }, err => console.error('Settings snapshot error:', err));
+
+      // 3. Attendance collection
+      const attCol = collection(db, 'artifacts', appId, 'public', 'data', 'attendance');
+      onSnapshot(attCol, snap => {
+        state.attendance = snap.docs
+          .map(d => d.data())
+          .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+        if (state.loggedInUserId) renderAll();
+      }, err => console.error('Attendance snapshot error:', err));
+
+      // 4. Requests collection
+      const reqCol = collection(db, 'artifacts', appId, 'public', 'data', 'requests');
+      onSnapshot(reqCol, snap => {
+        state.requests = snap.docs
+          .map(d => d.data())
+          .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+        if (state.loggedInUserId) renderAll();
+      }, err => console.error('Requests snapshot error:', err));
+    }
+
+    // Firestore write helpers with local fallback
+    async function saveAccountToDB(acc) {
+      const idx = state.accounts.findIndex(a => a.id === acc.id);
+      if (idx >= 0) state.accounts[idx] = acc;
+      else state.accounts.push(acc);
+
+      if (db && fbUser) {
+        await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'accounts', acc.id), acc);
+      }
+    }
+
+    async function saveSettingsToDB(newSettings) {
+      state.settings = newSettings;
+      if (db && fbUser) {
+        await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'store_config'), newSettings);
+      }
+    }
+
+    async function saveAttendanceToDB(record) {
+      state.attendance.unshift(record);
+      if (db && fbUser) {
+        await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'attendance', record.id), record);
+      }
+    }
+
+    async function saveRequestToDB(req) {
+      const idx = state.requests.findIndex(r => r.id === req.id);
+      if (idx >= 0) state.requests[idx] = req;
+      else state.requests.unshift(req);
+
+      if (db && fbUser) {
+        await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'requests', req.id), req);
+      }
+    }
+
+    // =========================================================================
+    // 4. AUTHENTICATION & SESSION
+    // =========================================================================
+    function getCurrentUser() {
+      return state.accounts.find(a => a.id === state.loggedInUserId) || null;
+    }
+
+    window.togglePasswordVisibility = function(inputId, iconId) {
+      const inp = document.getElementById(inputId);
+      const icon = document.getElementById(iconId);
+      if (inp.type === 'password') {
+        inp.type = 'text';
+        icon.textContent = '🙈';
+      } else {
+        inp.type = 'password';
+        icon.textContent = '👁️';
+      }
+    };
+
+    window.handleLogin = function(e) {
+      e.preventDefault();
+      const uname = document.getElementById('login-username').value.trim().toLowerCase();
+      const pin = document.getElementById('login-pin').value.trim();
+
+      const found = state.accounts.find(a => a.username.toLowerCase() === uname && a.pin === pin);
+      if (!found) {
+        document.getElementById('login-error').classList.remove('hidden');
+        document.getElementById('login-error-text').textContent = 'Username atau PIN tidak cocok.';
+        return;
+      }
+      if (found.active === false) {
+        document.getElementById('login-error').classList.remove('hidden');
+        document.getElementById('login-error-text').textContent = 'Akun Anda sedang dinonaktifkan. Hubungi Manajer KDMP.';
+        return;
+      }
+
+      document.getElementById('login-error').classList.add('hidden');
+      state.loggedInUserId = found.id;
+      try { sessionStorage.setItem(SESSION_KEY, found.id); } catch (_) {}
+
+      document.getElementById('login-screen').classList.add('hidden');
+      document.getElementById('app-shell').classList.remove('hidden');
+      document.getElementById('login-form').reset();
+
+      activeTab = 'absen';
+      renderAll();
+      switchTab('absen');
+      showToast(`Selamat datang, ${found.name}!`, 'success');
+    };
+
+    window.openLogoutModal = function() {
+      openModal('🚪 Konfirmasi Keluar', `
+        <p class="text-sm text-slate-600 mb-4">Apakah Anda yakin ingin keluar dari akun <strong>${getCurrentUser()?.name || ''}</strong>?</p>
+        <div class="flex justify-end gap-2">
+          <button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">Batal</button>
+          <button onclick="confirmLogout()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">Ya, Keluar</button>
+        </div>
+      `);
+    };
+
+    window.confirmLogout = function() {
+      stopCamera();
+      state.loggedInUserId = null;
+      try { sessionStorage.removeItem(SESSION_KEY); } catch (_) {}
+      closeModal();
+      document.getElementById('app-shell').classList.add('hidden');
+      document.getElementById('login-screen').classList.remove('hidden');
+      showToast('Anda telah keluar dari akun.', 'success');
+    };
+
+    // =========================================================================
+    // 5. DATE & 5-1 RETAIL SCHEDULE LOGIC
+    // =========================================================================
+    function formatDateStr(d) {
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function parseDateStr(str) {
+      const [y, m, d] = str.split('-').map(Number);
+      return new Date(y, m - 1, d);
+    }
+
+    function formatIndoDate(d) {
+      return `${HARI_ID[d.getDay()]}, ${d.getDate()} ${BULAN_ID[d.getMonth()]} ${d.getFullYear()}`;
+    }
+
+    function getTodayStr() { return formatDateStr(new Date()); }
+
+    function isRoutineOffDay(empId, dateStr) {
+      const emp = state.accounts.find(a => a.id === empId);
+      if (!emp) return false;
+      const epoch = parseDateStr(state.settings.anchorDate || '2026-01-01');
+      const target = parseDateStr(dateStr);
+      const diffDays = Math.floor((target - epoch) / (1000 * 60 * 60 * 24));
+      const offset = Number(emp.offset) || 0;
+      const cycleIndex = (((diffDays + offset) % 6) + 6) % 6;
+      return cycleIndex === 5; // 5 hari kerja (0..4), 1 hari libur (5)
+    }
+
+    function getEmployeeDayStatus(empId, dateStr) {
+      const approved = state.requests.filter(r => r.empId === empId && r.status === 'disetujui');
+      for (const req of approved) {
+        if (req.type === 'sakit' && dateStr >= req.startDate && dateStr <= req.endDate) {
+          return { code: 'sakit', label: 'Sakit', emoji: '🔴', dot: '🔴', pillClass: 'bg-rose-100 text-rose-800 border-rose-200' };
+        }
+        if (req.type === 'cuti' && dateStr >= req.startDate && dateStr <= req.endDate) {
+          return { code: 'cuti', label: 'Cuti', emoji: '🟠', dot: '🟠', pillClass: 'bg-orange-100 text-orange-800 border-orange-200' };
+        }
+        if (req.type === 'izin' && dateStr >= req.startDate && dateStr <= req.endDate) {
+          return { code: 'izin', label: 'Izin', emoji: '🟣', dot: '🟣', pillClass: 'bg-purple-100 text-purple-800 border-purple-200' };
+        }
+        if (req.type === 'ganti_libur') {
+          if (dateStr === req.newOffDate) {
+            return { code: 'ganti_libur', label: 'Ganti Libur', emoji: '🔄', dot: '🔄', pillClass: 'bg-sky-100 text-sky-800 border-sky-200' };
+          }
+          if (dateStr === req.origOffDate) {
+            return checkWorkAttendance(empId, dateStr, true);
+          }
+        }
+      }
+
+      if (isRoutineOffDay(empId, dateStr)) {
+        return { code: 'libur', label: 'Libur 5-1', emoji: '🔵', dot: '🔵', pillClass: 'bg-blue-100 text-blue-800 border-blue-200' };
+      }
+      return checkWorkAttendance(empId, dateStr, false);
+    }
+
+    function checkWorkAttendance(empId, dateStr, isSwapped) {
+      const masuk = state.attendance.find(a => a.empId === empId && a.dateStr === dateStr && a.type === 'masuk');
+      if (masuk) {
+        if (masuk.status === 'terlambat') {
+          return { code: 'terlambat', label: `Terlambat ${masuk.lateMinutes}m`, emoji: '⏰', dot: '🟡', pillClass: 'bg-amber-100 text-amber-800 border-amber-200' };
+        }
+        return { code: 'hadir', label: 'Hadir Tepat', emoji: '✅', dot: '🟢', pillClass: 'bg-emerald-100 text-emerald-800 border-emerald-200' };
+      }
+      return {
+        code: 'kerja',
+        label: isSwapped ? 'Kerja (Tukar)' : 'Jadwal Kerja',
+        emoji: '✅',
+        dot: '🟢',
+        pillClass: 'bg-emerald-50 text-emerald-700 border-emerald-200'
+      };
+    }
+
+    function getRemainingCuti(empId) {
+      const emp = state.accounts.find(a => a.id === empId);
+      if (!emp) return 0;
+      let used = 0;
+      state.requests
+        .filter(r => r.empId === empId && r.type === 'cuti' && r.status === 'disetujui')
+        .forEach(r => {
+          const days = Math.max(1, Math.floor((parseDateStr(r.endDate) - parseDateStr(r.startDate)) / 86400000) + 1);
+          used += days;
+        });
+      return Math.max(0, (emp.annualLeave || 12) - used);
+    }
+
+    // =========================================================================
+    // 6. CAMERA, GPS & WATERMARK
+    // =========================================================================
+    function calcDistanceMeters(lat1, lon1, lat2, lon2) {
+      const R = 6371e3;
+      const toRad = d => d * Math.PI / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+    }
+
+    function drawWatermarkOnCanvas(ctx, w, h, info) {
+      const grad = ctx.createLinearGradient(0, h - 135, 0, h);
+      grad.addColorStop(0, 'rgba(0,0,0,0)');
+      grad.addColorStop(0.35, 'rgba(15,23,42,0.8)');
+      grad.addColorStop(1, 'rgba(15,23,42,0.96)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, h - 135, w, 135);
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#34d399';
+      ctx.font = 'bold 13px sans-serif';
+      ctx.fillText(`📍 ${info.storeName.toUpperCase()}`, 16, h - 76);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 19px sans-serif';
+      ctx.fillText(info.empName, 16, h - 48);
+
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '13px sans-serif';
+      ctx.fillText(`${info.jabatan} • ${info.statusLabel}`, 16, h - 22);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#fcd34d';
+      ctx.font = 'bold 18px monospace';
+      ctx.fillText(info.timeLabel, w - 16, h - 68);
+
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = '12px sans-serif';
+      ctx.fillText(info.dateLabel, w - 16, h - 44);
+
+      ctx.fillStyle = '#6ee7b7';
+      ctx.font = '11px monospace';
+      const gpsTxt = info.lat != null
+        ? `${info.lat.toFixed(5)}, ${info.lng.toFixed(5)} (${info.distanceM}m)`
+        : 'GPS tidak tersedia';
+      ctx.fillText(gpsTxt, w - 16, h - 22);
+    }
+
+    function updateGPSDisplay() {
+      const badge = document.getElementById('gps-status-badge');
+      const coordsEl = document.getElementById('gps-coords');
+      const distEl = document.getElementById('gps-distance');
+      const mapLink = document.getElementById('gps-maps-link');
+      const ovGps = document.getElementById('ov-gps');
+
+      if (!currentGPS) {
+        badge.textContent = 'Belum Aktif';
+        badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-200 text-slate-600';
+        coordsEl.textContent = '-';
+        distEl.textContent = '-';
+        mapLink.classList.add('hidden');
+        ovGps.textContent = 'GPS: Mencari...';
+        return;
+      }
+
+      const inRadius = currentGPS.distanceM <= Number(state.settings.radiusMeters);
+      badge.textContent = inRadius ? 'Dalam Radius ✓' : 'Di Luar Radius ⚠️';
+      badge.className = inRadius
+        ? 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800'
+        : 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800';
+
+      coordsEl.textContent = `${currentGPS.lat.toFixed(5)}, ${currentGPS.lng.toFixed(5)}`;
+      const accTxt = currentGPS.accuracy ? ` (±${Math.round(currentGPS.accuracy)}m)` : '';
+      distEl.textContent = `${currentGPS.distanceM} m${accTxt}`;
+      mapLink.href = `https://www.google.com/maps?q=${currentGPS.lat},${currentGPS.lng}`;
+      mapLink.classList.remove('hidden');
+      ovGps.textContent = `GPS: ${currentGPS.lat.toFixed(5)}, ${currentGPS.lng.toFixed(5)} (${currentGPS.distanceM}m)`;
+    }
+
+    function showPermissionGuide(msg) {
+      document.getElementById('permission-guide-msg').textContent = msg;
+      document.getElementById('permission-guide-box').classList.remove('hidden');
+    }
+
+    function hidePermissionGuide() {
+      document.getElementById('permission-guide-box').classList.add('hidden');
+    }
+
+    window.refreshGPS = function() {
+      if (!navigator.geolocation) {
+        showPermissionGuide('Perangkat atau browser Anda tidak mendukung fitur GPS (Geolocation).');
+        showToast('Browser tidak mendukung GPS.', 'error');
+        return;
+      }
+      document.getElementById('gps-status-badge').textContent = 'Mencari GPS...';
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          hidePermissionGuide();
+          const lat = pos.coords.latitude;
+          const lng = pos.coords.longitude;
+          currentGPS = {
+            lat, lng,
+            accuracy: pos.coords.accuracy,
+            distanceM: calcDistanceMeters(lat, lng, Number(state.settings.lat), Number(state.settings.lng))
+          };
+          updateGPSDisplay();
+        },
+        () => {
+          document.getElementById('gps-status-badge').textContent = 'GPS Ditolak';
+          showPermissionGuide('Akses Lokasi GPS ditolak atau tidak tersedia. Aktifkan GPS perangkat dan izinkan akses lokasi di browser Anda.');
+          showToast('Gagal mendeteksi lokasi GPS.', 'error');
+        },
+        { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
+      );
+    };
+
+    window.startCameraAndGPS = async function() {
+      stopCamera();
+      hidePermissionGuide();
+      refreshGPS();
+      const video = document.getElementById('camera-video');
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showPermissionGuide('Browser Anda tidak mendukung akses kamera langsung. Gunakan browser modern (Chrome/Safari) melalui koneksi HTTPS.');
+        return;
+      }
+      try {
+        videoStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: currentFacingMode, width: { ideal: 720 }, height: { ideal: 540 } },
+          audio: false
+        });
+        video.srcObject = videoStream;
+        video.classList.toggle('scale-x-[-1]', currentFacingMode === 'user');
+        document.getElementById('camera-placeholder').classList.add('hidden');
+        video.classList.remove('hidden');
+        document.getElementById('camera-overlay').classList.remove('hidden');
+        document.getElementById('camera-live-pill').classList.remove('hidden');
+        document.getElementById('camera-mode-label').textContent = currentFacingMode === 'user' ? 'KAMERA DEPAN' : 'KAMERA BELAKANG';
+        document.getElementById('btn-switch-camera').disabled = false;
+        document.getElementById('btn-absen-masuk').disabled = false;
+        document.getElementById('btn-absen-pulang').disabled = false;
+        showToast('Kamera & GPS aktif!', 'success');
+      } catch {
+        showPermissionGuide('Izin Kamera ditolak atau kamera tidak ditemukan. Pastikan kamera tidak dipakai aplikasi lain dan izinkan akses kamera di browser.');
+        showToast('Kamera tidak dapat diakses.', 'error');
+      }
+    };
+
+    window.switchCameraFacing = function() {
+      currentFacingMode = currentFacingMode === 'user' ? 'environment' : 'user';
+      startCameraAndGPS();
+    };
+
+    function stopCamera() {
+      if (videoStream) {
+        videoStream.getTracks().forEach(t => t.stop());
+        videoStream = null;
+      }
+    }
+
+    window.captureAttendance = async function(type) {
+      const emp = getCurrentUser();
+      if (!emp) return;
+      if (!videoStream) {
+        showToast('Aktifkan Kamera terlebih dahulu sebelum absen.', 'error');
+        return;
+      }
+      if (!currentGPS) {
+        showToast('Lokasi GPS belum terdeteksi. Klik Perbarui GPS dan izinkan lokasi.', 'error');
+        refreshGPS();
+        return;
+      }
+      const now = new Date();
+      const dateStr = formatDateStr(now);
+      const timeStr = now.toTimeString().slice(0, 8);
+
+      if (state.attendance.some(a => a.empId === emp.id && a.dateStr === dateStr && a.type === type)) {
+        showToast(`Anda sudah melakukan Absen ${type === 'masuk' ? 'Masuk' : 'Pulang'} hari ini.`, 'error');
+        return;
+      }
+
+      let status = type === 'masuk' ? 'tepat' : 'pulang';
+      let lateMinutes = 0;
+      if (type === 'masuk') {
+        const [sh, sm] = state.settings.startTime.split(':').map(Number);
+        const diff = (now.getHours() * 60 + now.getMinutes()) - (sh * 60 + sm);
+        if (diff > Number(state.settings.toleranceMinutes)) {
+          status = 'terlambat';
+          lateMinutes = diff;
+        }
+      }
+
+      const outOfArea = currentGPS.distanceM > Number(state.settings.radiusMeters);
+      let statusLabel = type === 'pulang'
+        ? 'ABSEN PULANG'
+        : (status === 'terlambat' ? `TERLAMBAT ${lateMinutes}M` : 'TEPAT WAKTU');
+      statusLabel += outOfArea ? ' • DI LUAR RADIUS' : ' • DALAM RADIUS';
+
+      const capCanvas = document.getElementById('capture-canvas');
+      capCanvas.width = 720;
+      capCanvas.height = 540;
+      const ctx = capCanvas.getContext('2d');
+
+      if (currentFacingMode === 'user') {
+        ctx.save();
+        ctx.scale(-1, 1);
+        ctx.drawImage(document.getElementById('camera-video'), -720, 0, 720, 540);
+        ctx.restore();
+      } else {
+        ctx.drawImage(document.getElementById('camera-video'), 0, 0, 720, 540);
+      }
+
+      drawWatermarkOnCanvas(ctx, 720, 540, {
+        storeName: state.settings.storeName,
+        empName: emp.name,
+        jabatan: emp.jabatan,
+        dateLabel: formatIndoDate(now),
+        timeLabel: `${timeStr} WIB`,
+        statusLabel,
+        lat: currentGPS.lat,
+        lng: currentGPS.lng,
+        distanceM: currentGPS.distanceM
+      });
+
+      const photoDataUrl = capCanvas.toDataURL('image/jpeg', 0.72);
+      const record = {
+        id: `att-${emp.id}-${Date.now()}`,
+        empId: emp.id,
+        dateStr,
+        type,
+        timeStr,
+        status,
+        lateMinutes,
+        outOfArea,
+        lat: currentGPS.lat,
+        lng: currentGPS.lng,
+        distanceM: currentGPS.distanceM,
+        photoDataUrl,
+        createdAt: now.toISOString()
+      };
+
+      await saveAttendanceToDB(record);
+      renderAll();
+      showToast(`Absen ${type === 'masuk' ? 'Masuk' : 'Pulang'} berhasil pukul ${timeStr} WIB!`, 'success');
+    };
+
+    // =========================================================================
+    // 7. NAVIGATION & ROLE-BASED RENDERING
+    // =========================================================================
+    function getNavItemsForRole(isManager) {
+      const pendingCount = state.requests.filter(r => r.status === 'menunggu').length;
+      if (isManager) {
+        return [
+          { id: 'absen', icon: '📸', label: 'Absen' },
+          { id: 'kalender', icon: '📅', label: 'Kalender' },
+          { id: 'pengajuan', icon: '📝', label: 'Ajukan' },
+          { id: 'persetujuan', icon: '✅', label: 'Persetujuan', badge: pendingCount },
+          { id: 'rekap', icon: '📊', label: 'Rekap' },
+          { id: 'pengaturan', icon: '⚙️', label: 'Pengaturan' }
+        ];
+      }
+      return [
+        { id: 'absen', icon: '📸', label: 'Absen' },
+        { id: 'kalender', icon: '📅', label: 'Kalender' },
+        { id: 'pengajuan', icon: '📝', label: 'Pengajuan' },
+        { id: 'profil', icon: '👤', label: 'Profil' }
+      ];
+    }
+
+    function renderNavigation() {
+      const user = getCurrentUser();
+      if (!user) return;
+      const items = getNavItemsForRole(user.role === 'manager');
+
+      document.getElementById('desktop-nav-container').innerHTML = items.map(it => {
+        const isActive = activeTab === it.id;
+        return `
+          <button onclick="switchTab('${it.id}')"
+            class="relative flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold border transition whitespace-nowrap ${isActive ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'}">
+            <span>${it.icon}</span><span>${it.label}</span>
+            ${it.badge ? `<span class="px-1.5 py-0.5 text-[10px] rounded-full bg-rose-500 text-white font-extrabold">${it.badge}</span>` : ''}
+          </button>
+        `;
+      }).join('');
+
+      document.getElementById('mobile-nav-container').innerHTML = items.map(it => {
+        const isActive = activeTab === it.id;
+        return `
+          <button onclick="switchTab('${it.id}')"
+            class="relative flex-1 flex flex-col items-center justify-center py-1.5 px-1 rounded-xl transition ${isActive ? 'text-emerald-600 bg-emerald-50/80' : 'text-slate-500'}">
+            <span class="text-lg leading-none">${it.icon}</span>
+            <span class="text-[10px] font-bold mt-1 truncate max-w-full">${it.label}</span>
+            ${it.badge ? `<span class="absolute top-0.5 right-1/4 px-1.5 py-0.2 text-[9px] rounded-full bg-rose-500 text-white font-extrabold">${it.badge}</span>` : ''}
+          </button>
+        `;
+      }).join('');
+    }
+
+    window.switchTab = function(tabId) {
+      const user = getCurrentUser();
+      if (!user) return;
+      // Strict RBAC guard
+      const managerOnlyTabs = ['persetujuan', 'rekap', 'pengaturan'];
+      if (managerOnlyTabs.includes(tabId) && user.role !== 'manager') {
+        showToast('Akses ditolak. Menu ini khusus Manajer KDMP.', 'error');
+        return;
+      }
+
+      activeTab = tabId;
+      document.querySelectorAll('.tab-section').forEach(s => s.classList.add('hidden'));
+      const target = document.getElementById(`tab-${tabId}`);
+      if (target) target.classList.remove('hidden');
+      renderNavigation();
+    };
+
+    function renderHeader() {
+      const user = getCurrentUser();
+      if (!user) return;
+      document.getElementById('header-store-name').textContent = state.settings.storeName;
+      document.getElementById('header-user-name').textContent = user.name;
+      document.getElementById('header-user-role').textContent = `${user.jabatan} (${user.role === 'manager' ? 'Manajer' : 'Karyawan'})`;
+      document.getElementById('header-user-avatar').textContent = user.id;
+
+      document.getElementById('ov-store-name').textContent = state.settings.storeName.toUpperCase();
+      document.getElementById('ov-user-name').textContent = user.name;
+      document.getElementById('ov-user-role').textContent = user.jabatan;
+    }
+
+    function renderAbsenTab() {
+      const user = getCurrentUser();
+      if (!user) return;
+      const todayStr = getTodayStr();
+      const mySt = getEmployeeDayStatus(user.id, todayStr);
+      const myMasuk = state.attendance.find(a => a.empId === user.id && a.dateStr === todayStr && a.type === 'masuk');
+      const myPulang = state.attendance.find(a => a.empId === user.id && a.dateStr === todayStr && a.type === 'pulang');
+
+      document.getElementById('hint-work-hours').textContent = `${state.settings.startTime} - ${state.settings.endTime}`;
+      document.getElementById('hint-tolerance').textContent = state.settings.toleranceMinutes;
+      document.getElementById('hint-radius').textContent = state.settings.radiusMeters;
+
+      const isOff = ['libur', 'ganti_libur', 'izin', 'sakit', 'cuti'].includes(mySt.code);
+      document.getElementById('my-today-schedule-card').innerHTML = `
+        <div class="flex items-center justify-between">
+          <div>
+            <div class="text-[11px] text-slate-300 font-semibold">Jadwal Anda Hari Ini</div>
+            <div class="text-sm font-extrabold mt-0.5">${mySt.dot} ${isOff ? mySt.label : `${state.settings.startTime} - ${state.settings.endTime} WIB`}</div>
+          </div>
+          <div class="text-right text-[11px]">
+            <div class="${myMasuk ? 'text-emerald-300 font-bold' : 'text-slate-400'}">Masuk: ${myMasuk ? myMasuk.timeStr.slice(0,5) : '--:--'}</div>
+            <div class="${myPulang ? 'text-sky-300 font-bold' : 'text-slate-400'}">Pulang: ${myPulang ? myPulang.timeStr.slice(0,5) : '--:--'}</div>
+          </div>
+        </div>
+      `;
+
+      // Right Panel: Manager sees Team Dashboard; Staff sees Personal Status Card
+      const rightPanel = document.getElementById('absen-right-panel');
+      if (user.role === 'manager') {
+        const teamCards = state.accounts.map(emp => {
+          const st = getEmployeeDayStatus(emp.id, todayStr);
+          const masuk = state.attendance.find(a => a.empId === emp.id && a.dateStr === todayStr && a.type === 'masuk');
+          const pulang = state.attendance.find(a => a.empId === emp.id && a.dateStr === todayStr && a.type === 'pulang');
+          return `
+            <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col justify-between gap-2">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <div class="w-8 h-8 rounded-lg bg-slate-800 text-white font-extrabold text-xs flex items-center justify-center shrink-0">${emp.id}</div>
+                  <div class="min-w-0">
+                    <div class="text-xs font-extrabold text-slate-900 truncate">${emp.name}</div>
+                    <div class="text-[10px] text-slate-500">${emp.jabatan}</div>
+                  </div>
+                </div>
+                ${masuk ? `<button onclick="openPhotoModal('${masuk.id}')" class="px-2 py-1 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-800 text-[10px] font-bold">📷 Foto</button>` : ''}
+              </div>
+              <div class="flex items-center justify-between pt-1 border-t border-slate-200/70">
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${st.pillClass}">${st.dot} ${st.label}</span>
+                <span class="text-[10px] font-mono font-bold text-slate-500">
+                  ${masuk ? masuk.timeStr.slice(0,5) : (st.code === 'kerja' ? 'Belum Absen' : '-')}${pulang ? ' - ' + pulang.timeStr.slice(0,5) : ''}
+                </span>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        rightPanel.innerHTML = `
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h2 class="text-base font-extrabold text-slate-900">👑 Ringkasan Tim Hari Ini</h2>
+              <p class="text-xs text-slate-500">Pantau kehadiran seluruh karyawan secara real-time</p>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">${teamCards}</div>
+        `;
+      } else {
+        rightPanel.innerHTML = `
+          <div class="flex flex-col justify-center h-full space-y-3">
+            <div class="flex items-center gap-3">
+              <div class="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-2xl">👋</div>
+              <div>
+                <h2 class="text-base font-extrabold text-slate-900">Halo, ${user.name}!</h2>
+                <p class="text-xs text-slate-500">Jabatan: <strong>${user.jabatan}</strong> • Status Hari Ini: <strong>${mySt.label}</strong></p>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3 pt-2">
+              <div class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200">
+                <div class="text-[11px] font-bold text-emerald-700">Absen Masuk Hari Ini</div>
+                <div class="text-lg font-extrabold text-emerald-900 mt-0.5">${myMasuk ? myMasuk.timeStr + ' WIB' : 'Belum Absen'}</div>
+              </div>
+              <div class="p-3.5 rounded-xl bg-blue-50 border border-blue-200">
+                <div class="text-[11px] font-bold text-blue-700">Absen Pulang Hari Ini</div>
+                <div class="text-lg font-extrabold text-blue-900 mt-0.5">${myPulang ? myPulang.timeStr + ' WIB' : 'Belum Absen'}</div>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      renderAttendanceGallery();
+    }
+
+    window.renderAttendanceGallery = function() {
+      const user = getCurrentUser();
+      if (!user) return;
+      const isManager = user.role === 'manager';
+      const filterSelect = document.getElementById('gallery-filter');
+      document.getElementById('gallery-title').textContent = isManager ? '🖼️ Riwayat Foto Absensi Tim' : '🖼️ Riwayat Foto Absensi Saya';
+
+      if (isManager) {
+        filterSelect.classList.remove('hidden');
+        const currentVal = filterSelect.value || 'all';
+        filterSelect.innerHTML = `<option value="all">Semua Karyawan</option>` +
+          state.accounts.map(a => `<option value="${a.id}" ${a.id === currentVal ? 'selected' : ''}>${a.name}</option>`).join('');
+      } else {
+        filterSelect.classList.add('hidden');
+      }
+
+      const list = state.attendance.filter(a => {
+        if (!isManager) return a.empId === user.id;
+        return filterSelect.value === 'all' || a.empId === filterSelect.value;
+      });
+
+      const container = document.getElementById('attendance-gallery');
+      if (list.length === 0) {
+        container.innerHTML = `<div class="col-span-full text-center py-8 text-slate-400 text-xs bg-slate-50 rounded-2xl border border-dashed border-slate-200">Belum ada foto absensi.</div>`;
+        return;
+      }
+
+      container.innerHTML = list.map(rec => {
+        const emp = state.accounts.find(a => a.id === rec.empId) || { name: rec.empId };
+        const badgeClass = rec.type === 'pulang'
+          ? 'bg-blue-100 text-blue-800 border-blue-200'
+          : (rec.status === 'terlambat' ? 'bg-amber-100 text-amber-800 border-amber-200' : 'bg-emerald-100 text-emerald-800 border-emerald-200');
+        const badgeTxt = rec.type === 'pulang' ? '🔵 Pulang' : (rec.status === 'terlambat' ? `🟡 Terlambat ${rec.lateMinutes}m` : '🟢 Tepat Waktu');
+
+        return `
+          <div class="bg-slate-50 rounded-2xl border border-slate-200 overflow-hidden hover:shadow-md transition">
+            <div class="aspect-[4/3] bg-slate-900 cursor-pointer" onclick="openPhotoModal('${rec.id}')">
+              <img src="${rec.photoDataUrl}" alt="Foto Absen" class="w-full h-full object-cover" />
+            </div>
+            <div class="p-3 space-y-1">
+              <div class="flex items-center justify-between gap-2">
+                <div class="font-extrabold text-xs text-slate-900 truncate">${emp.name}</div>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${badgeClass}">${badgeTxt}</span>
+              </div>
+              <div class="flex justify-between text-[11px] text-slate-500">
+                <span>📅 ${rec.dateStr}</span>
+                <span class="font-mono font-bold text-slate-700">${rec.timeStr} WIB</span>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    };
+
+    // =========================================================================
+    // 8. CALENDAR RENDERING
+    // =========================================================================
+    window.changeCalendarMonth = delta => { calendarDate = new Date(calendarDate.getFullYear(), calendarDate.getMonth() + delta, 1); renderCalendar(); };
+    window.goToCurrentMonth = () => { calendarDate = new Date(); renderCalendar(); };
+    window.setCalendarFilter = val => { calendarFilter = val; renderCalendar(); };
+
+    function renderCalendar() {
+      const year = calendarDate.getFullYear();
+      const month = calendarDate.getMonth();
+      document.getElementById('calendar-month-title').textContent = `${BULAN_ID[month]} ${year}`;
+
+      const filterBtns = [{ id: 'all', label: 'Semua Tim' }, ...state.accounts.map(a => ({ id: a.id, label: `${a.name.split(' ')[0]} (${a.id})` }))];
+      document.getElementById('calendar-filter-bar').innerHTML = filterBtns.map(b => {
+        const sel = calendarFilter === b.id;
+        return `<button onclick="setCalendarFilter('${b.id}')" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition whitespace-nowrap ${sel ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'}">${b.label}</button>`;
+      }).join('');
+
+      const firstDay = new Date(year, month, 1).getDay();
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      const todayStr = getTodayStr();
+      const emps = calendarFilter === 'all' ? state.accounts : state.accounts.filter(a => a.id === calendarFilter);
+
+      let html = '';
+      for (let i = 0; i < firstDay; i++) html += `<div class="min-h-[78px] sm:min-h-[96px] rounded-xl bg-slate-50/50 border border-slate-100"></div>`;
+
+      for (let d = 1; d <= daysInMonth; d++) {
+        const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        const isToday = dateStr === todayStr;
+        const pills = emps.map(emp => {
+          const st = getEmployeeDayStatus(emp.id, dateStr);
+          return `<div class="flex items-center justify-between px-1.5 py-0.5 rounded-md text-[10px] font-bold border truncate ${st.pillClass}"><span>${emp.id}</span><span>${st.emoji}</span></div>`;
+        }).join('');
+
+        html += `
+          <button onclick="openDateDetailModal('${dateStr}')"
+            class="min-h-[78px] sm:min-h-[96px] p-1.5 rounded-xl border text-left flex flex-col justify-between transition hover:border-emerald-400 ${isToday ? 'bg-emerald-50/60 border-emerald-500 ring-1 ring-emerald-400' : 'bg-white border-slate-200'}">
+            <div class="flex items-center justify-between w-full mb-1">
+              <span class="text-xs font-extrabold ${isToday ? 'text-emerald-700' : 'text-slate-700'}">${d}</span>
+            </div>
+            <div class="w-full space-y-1">${pills}</div>
+          </button>
+        `;
+      }
+      document.getElementById('calendar-grid').innerHTML = html;
+    }
+
+    window.openDateDetailModal = function(dateStr) {
+      const rows = state.accounts.map(emp => {
+        const st = getEmployeeDayStatus(emp.id, dateStr);
+        const masuk = state.attendance.find(a => a.empId === emp.id && a.dateStr === dateStr && a.type === 'masuk');
+        const pulang = state.attendance.find(a => a.empId === emp.id && a.dateStr === dateStr && a.type === 'pulang');
+        return `
+          <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
+            <div>
+              <div class="font-extrabold text-sm text-slate-900">${emp.name}</div>
+              <div class="text-xs text-slate-500">Masuk: <strong>${masuk ? masuk.timeStr : '-'}</strong> • Pulang: <strong>${pulang ? pulang.timeStr : '-'}</strong></div>
+            </div>
+            <span class="px-2.5 py-1 rounded-full text-xs font-bold border ${st.pillClass}">${st.dot} ${st.label}</span>
+          </div>
+        `;
+      }).join('');
+      openModal(`📅 ${formatIndoDate(parseDateStr(dateStr))}`, `<div class="space-y-2.5">${rows}</div>`);
+    };
+
+    // =========================================================================
+    // 9. REQUESTS & MANAGER APPROVALS
+    // =========================================================================
+    window.selectRequestType = function(type) {
+      selectedRequestType = type;
+      const user = getCurrentUser();
+      if (!user) return;
+      const rem = getRemainingCuti(user.id);
+      document.getElementById('form-requester-name').textContent = `${user.name} (${user.jabatan})`;
+      document.getElementById('cuti-quota-hint').textContent = `Sisa jatah: ${rem} hari`;
+      document.getElementById('form-cuti-badge').textContent = `Sisa Cuti: ${rem} Hari`;
+      document.getElementById('req-form-error').classList.add('hidden');
+
+      document.querySelectorAll('.req-type-card').forEach(c => c.classList.remove('ring-2', 'ring-slate-900'));
+      document.getElementById(`req-card-${type}`).classList.add('ring-2', 'ring-slate-900');
+
+      const meta = {
+        ganti_libur: { icon: '🔄', title: 'Form Pengajuan Ganti Libur' },
+        izin: { icon: '📝', title: 'Form Pengajuan Izin' },
+        sakit: { icon: '🏥', title: 'Form Pengajuan Sakit (Wajib Surat Dokter)' },
+        cuti: { icon: '🌴', title: 'Form Pengajuan Cuti Tahunan' }
+      }[type];
+      document.getElementById('form-type-icon').textContent = meta.icon;
+      document.getElementById('form-type-title').textContent = meta.title;
+
+      document.getElementById('fields-ganti-libur').classList.toggle('hidden', type !== 'ganti_libur');
+      document.getElementById('fields-date-range').classList.toggle('hidden', type === 'ganti_libur');
+      document.getElementById('fields-surat-dokter').classList.toggle('hidden', type !== 'sakit');
+      document.getElementById('form-cuti-badge').classList.toggle('hidden', type !== 'cuti');
+
+      updateSubmitRequestBtnState();
+    };
+
+    function updateSubmitRequestBtnState() {
+      const btn = document.getElementById('btn-submit-request');
+      btn.disabled = (selectedRequestType === 'sakit' && !pendingDoctorFile);
+    }
+
+    window.handleDoctorFileChange = function(event) {
+      const file = event.target.files[0];
+      if (!file) { clearDoctorFile(); return; }
+      const reader = new FileReader();
+      reader.onload = e => {
+        // Compress image slightly for Firestore safety
+        const img = new Image();
+        img.onload = () => {
+          const c = document.createElement('canvas');
+          const maxW = 600;
+          const scale = Math.min(1, maxW / img.width);
+          c.width = img.width * scale;
+          c.height = img.height * scale;
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          const compressed = c.toDataURL('image/jpeg', 0.65);
+
+          pendingDoctorFile = { name: file.name, dataUrl: compressed };
+          document.getElementById('doctor-file-preview').classList.remove('hidden');
+          document.getElementById('doctor-file-name').textContent = file.name;
+          document.getElementById('doctor-img-thumb').src = compressed;
+          updateSubmitRequestBtnState();
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    };
+
+    window.clearDoctorFile = function() {
+      pendingDoctorFile = null;
+      document.getElementById('req-doctor-file').value = '';
+      document.getElementById('doctor-file-preview').classList.add('hidden');
+      updateSubmitRequestBtnState();
+    };
+
+    window.submitRequest = async function(e) {
+      e.preventDefault();
+      const user = getCurrentUser();
+      if (!user) return;
+      const errBox = document.getElementById('req-form-error');
+      const errTxt = document.getElementById('req-form-error-text');
+      errBox.classList.add('hidden');
+
+      const reason = document.getElementById('req-reason').value.trim();
+      const req = {
+        id: `req-${user.id}-${Date.now()}`,
+        empId: user.id,
+        type: selectedRequestType,
+        reason,
+        status: 'menunggu',
+        managerNote: '',
+        createdAt: new Date().toISOString()
+      };
+
+      if (selectedRequestType === 'ganti_libur') {
+        const origOff = document.getElementById('req-orig-off').value;
+        const newOff = document.getElementById('req-new-off').value;
+        if (!origOff || !newOff || origOff === newOff) {
+          errTxt.textContent = 'Pilih tanggal libur asal dan pengganti yang berbeda.';
+          errBox.classList.remove('hidden');
+          return;
+        }
+        req.origOffDate = origOff;
+        req.newOffDate = newOff;
+      } else {
+        const s = document.getElementById('req-start-date').value;
+        const en = document.getElementById('req-end-date').value;
+        if (!s || !en || en < s) {
+          errTxt.textContent = 'Rentang tanggal tidak valid.';
+          errBox.classList.remove('hidden');
+          return;
+        }
+        req.startDate = s;
+        req.endDate = en;
+        if (selectedRequestType === 'sakit') {
+          if (!pendingDoctorFile) {
+            errTxt.textContent = 'Surat Dokter WAJIB diunggah untuk pengajuan sakit.';
+            errBox.classList.remove('hidden');
+            return;
+          }
+          req.doctorFileName = pendingDoctorFile.name;
+          req.doctorFileData = pendingDoctorFile.dataUrl;
+        }
+      }
+
+      await saveRequestToDB(req);
+      document.getElementById('request-form').reset();
+      clearDoctorFile();
+      renderAll();
+      showToast('Pengajuan berhasil dikirim!', 'success');
+    };
+
+    function renderMyRequests() {
+      const user = getCurrentUser();
+      if (!user) return;
+      const list = state.requests.filter(r => r.empId === user.id);
+      const container = document.getElementById('my-requests-list');
+      if (list.length === 0) {
+        container.innerHTML = `<div class="text-center py-6 text-slate-400 text-xs">Anda belum pernah membuat pengajuan.</div>`;
+        return;
+      }
+      container.innerHTML = list.map(req => renderRequestCard(req, false)).join('');
+    }
+
+    window.renderManagerApprovals = function() {
+      const filter = document.getElementById('approval-status-filter').value;
+      const list = state.requests.filter(r => filter === 'all' || r.status === filter);
+      const container = document.getElementById('manager-approvals-list');
+      if (list.length === 0) {
+        container.innerHTML = `<div class="text-center py-8 text-slate-400 text-xs">Tidak ada pengajuan pada kategori ini.</div>`;
+        return;
+      }
+      container.innerHTML = list.map(req => renderRequestCard(req, true)).join('');
+    };
+
+    function renderRequestCard(req, showManagerActions) {
+      const emp = state.accounts.find(a => a.id === req.empId) || { name: req.empId };
+      const tm = {
+        ganti_libur: { label: 'Ganti Libur', cls: 'bg-purple-100 text-purple-800 border-purple-200', icon: '🔄' },
+        izin: { label: 'Izin', cls: 'bg-orange-100 text-orange-800 border-orange-200', icon: '📝' },
+        sakit: { label: 'Sakit', cls: 'bg-rose-100 text-rose-800 border-rose-200', icon: '🏥' },
+        cuti: { label: 'Cuti', cls: 'bg-cyan-100 text-cyan-800 border-cyan-200', icon: '🌴' }
+      }[req.type];
+      const sm = {
+        menunggu: { label: '⏳ Menunggu', cls: 'bg-amber-100 text-amber-800 border-amber-200' },
+        disetujui: { label: '✅ Disetujui', cls: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
+        ditolak: { label: '❌ Ditolak', cls: 'bg-rose-100 text-rose-800 border-rose-200' }
+      }[req.status];
+
+      const dateInfo = req.type === 'ganti_libur'
+        ? `Asal: <strong>${req.origOffDate}</strong> ➔ Pengganti: <strong>${req.newOffDate}</strong>`
+        : `${req.startDate} s/d ${req.endDate}`;
+
+      return `
+        <div class="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="space-y-1">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${tm.cls}">${tm.icon} ${tm.label}</span>
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${sm.cls}">${sm.label}</span>
+              <span class="font-extrabold text-sm text-slate-900">${emp.name}</span>
+            </div>
+            <div class="text-xs text-slate-600">${dateInfo}</div>
+            <div class="text-xs text-slate-500 italic">"${req.reason}"</div>
+            ${req.managerNote ? `<div class="text-[11px] text-emerald-700 font-semibold">Catatan Manajer: ${req.managerNote}</div>` : ''}
+          </div>
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            ${req.doctorFileData ? `<button onclick="openDoctorNoteModal('${req.id}')" class="px-3 py-1.5 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-800 text-xs font-bold">📄 Surat Dokter</button>` : ''}
+            ${(showManagerActions && req.status === 'menunggu') ? `
+              <button onclick="openDecisionModal('${req.id}', 'disetujui')" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">✅ Setujui</button>
+              <button onclick="openDecisionModal('${req.id}', 'ditolak')" class="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">❌ Tolak</button>
+            ` : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    window.openDecisionModal = function(reqId, decision) {
+      openModal(decision === 'disetujui' ? '✅ Setujui Pengajuan' : '❌ Tolak Pengajuan', `
+        <div class="space-y-3">
+          <label class="block text-xs font-bold text-slate-700">Catatan Manajer (Opsional)</label>
+          <input type="text" id="decision-note" placeholder="Contoh: Disetujui, jaga kesehatan..." class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm" />
+          <div class="flex justify-end gap-2 pt-2">
+            <button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">Batal</button>
+            <button onclick="confirmDecision('${reqId}', '${decision}')" class="px-4 py-2 rounded-xl ${decision === 'disetujui' ? 'bg-emerald-600' : 'bg-rose-600'} text-white text-xs font-bold">Konfirmasi</button>
+          </div>
+        </div>
+      `);
+    };
+
+    window.confirmDecision = async function(reqId, decision) {
+      const req = state.requests.find(r => r.id === reqId);
+      if (!req) return;
+      req.status = decision;
+      req.managerNote = document.getElementById('decision-note').value.trim();
+      await saveRequestToDB(req);
+      closeModal();
+      renderAll();
+      showToast(decision === 'disetujui' ? 'Pengajuan disetujui & kalender diperbarui!' : 'Pengajuan ditolak.', decision === 'disetujui' ? 'success' : 'error');
+    };
+
+    // =========================================================================
+    // 10. REKAP, PENGATURAN & MANAGE ACCOUNTS (MANAGER)
+    // =========================================================================
+    window.renderRekapTable = function() {
+      const picker = document.getElementById('rekap-month-picker');
+      if (!picker.value) {
+        const n = new Date();
+        picker.value = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}`;
+      }
+      const [year, month] = picker.value.split('-').map(Number);
+      const days = new Date(year, month, 0).getDate();
+
+      document.getElementById('rekap-table-body').innerHTML = state.accounts.map(emp => {
+        let hadir = 0, terlambat = 0, izin = 0, sakit = 0, cuti = 0, libur = 0;
+        for (let d = 1; d <= days; d++) {
+          const st = getEmployeeDayStatus(emp.id, `${year}-${String(month).padStart(2, '0')}-${String(d).padStart(2, '0')}`);
+          if (st.code === 'hadir') hadir++;
+          else if (st.code === 'terlambat') terlambat++;
+          else if (st.code === 'izin') izin++;
+          else if (st.code === 'sakit') sakit++;
+          else if (st.code === 'cuti') cuti++;
+          else if (st.code === 'libur' || st.code === 'ganti_libur') libur++;
+        }
+        const tot = hadir + terlambat;
+        const pct = tot > 0 ? Math.round((hadir / tot) * 100) : 100;
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="py-3 px-3"><div class="font-extrabold text-slate-900">${emp.name}</div><div class="text-xs text-slate-500">${emp.jabatan}</div></td>
+            <td class="py-3 px-2 text-center font-bold text-emerald-700">${hadir}</td>
+            <td class="py-3 px-2 text-center font-bold text-amber-700">${terlambat}</td>
+            <td class="py-3 px-2 text-center font-bold text-orange-700">${izin}</td>
+            <td class="py-3 px-2 text-center font-bold text-rose-700">${sakit}</td>
+            <td class="py-3 px-2 text-center font-bold text-cyan-700">${cuti}</td>
+            <td class="py-3 px-2 text-center font-bold text-blue-700">${libur}</td>
+            <td class="py-3 px-3 text-right"><span class="px-2.5 py-1 rounded-full text-xs font-extrabold ${pct >= 90 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">${pct}%</span></td>
+          </tr>
+        `;
+      }).join('');
+    };
+
+    window.exportRekapCSV = function() {
+      const val = document.getElementById('rekap-month-picker').value;
+      const [year, month] = val.split('-').map(Number);
+      const days = new Date(year, month, 0).getDate();
+      let csv = 'Karyawan,Jabatan,Hadir,Terlambat,Izin,Sakit,Cuti,Libur\n';
+      state.accounts.forEach(emp => {
+        let hadir = 0, terlambat = 0, izin = 0, sakit = 0, cuti = 0, libur = 0;
+        for (let d = 1; d <= days; d++) {
+          const st = getEmployeeDayStatus(emp.id, `${year}-${String(month).padStart(2, '0')}-${String(d).padStart(2, '0')}`);
+          if (st.code === 'hadir') hadir++;
+          else if (st.code === 'terlambat') terlambat++;
+          else if (st.code === 'izin') izin++;
+          else if (st.code === 'sakit') sakit++;
+          else if (st.code === 'cuti') cuti++;
+          else if (st.code === 'libur' || st.code === 'ganti_libur') libur++;
+        }
+        csv += `"${emp.name}","${emp.jabatan}",${hadir},${terlambat},${izin},${sakit},${cuti},${libur}\n`;
+      });
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `Rekap_KDMP_${val}.csv`;
+      a.click();
+      showToast('Rekap CSV berhasil diunduh!', 'success');
+    };
+
+    function renderSettingsAndAccounts() {
+      document.getElementById('set-store-name').value = state.settings.storeName;
+      document.getElementById('set-start-time').value = state.settings.startTime;
+      document.getElementById('set-end-time').value = state.settings.endTime;
+      document.getElementById('set-tolerance').value = state.settings.toleranceMinutes;
+      document.getElementById('set-radius').value = state.settings.radiusMeters;
+      document.getElementById('set-anchor-date').value = state.settings.anchorDate || '2026-01-01';
+      document.getElementById('set-lat').value = state.settings.lat;
+      document.getElementById('set-lng').value = state.settings.lng;
+
+      document.getElementById('manage-accounts-list').innerHTML = state.accounts.map(acc => {
+        const isActive = acc.active !== false;
+        return `
+        <div class="p-4 rounded-2xl border ${isActive ? 'border-slate-200 bg-slate-50' : 'border-rose-200 bg-rose-50/40 opacity-80'} space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-9 h-9 rounded-xl ${isActive ? 'bg-slate-900' : 'bg-slate-400'} text-white font-extrabold text-xs flex items-center justify-center shrink-0">${acc.id}</div>
+              <div class="min-w-0">
+                <div class="font-extrabold text-sm text-slate-900 truncate">${acc.name}</div>
+                <div class="text-[11px] text-slate-500 truncate">${acc.jabatan} • User: <strong>${acc.username}</strong></div>
+              </div>
+            </div>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">${isActive ? 'Aktif' : 'Nonaktif'}</span>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs pt-2 border-t border-slate-200">
+            <span class="text-slate-600">Offset 5-1: <strong>${acc.offset}</strong></span>
+            <div class="flex flex-wrap gap-1.5">
+              <button onclick="openEditEmployeeModal('${acc.id}')" class="px-2.5 py-1 rounded-lg bg-sky-100 hover:bg-sky-200 text-sky-800 font-bold text-[11px]">Edit</button>
+              <button onclick="resetUserPin('${acc.id}')" class="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-800 font-bold text-[11px]">Reset PIN</button>
+              ${acc.role !== 'manager' ? `<button onclick="toggleAccountActive('${acc.id}')" class="px-2.5 py-1 rounded-lg ${isActive ? 'bg-rose-100 hover:bg-rose-200 text-rose-800' : 'bg-emerald-100 hover:bg-emerald-200 text-emerald-800'} font-bold text-[11px]">${isActive ? 'Nonaktifkan' : 'Aktifkan'}</button>` : ''}
+            </div>
+          </div>
+        </div>
+      `;
+      }).join('');
+    }
+
+    window.saveSettings = async function(e) {
+      e.preventDefault();
+      await saveSettingsToDB({
+        storeName: document.getElementById('set-store-name').value.trim(),
+        startTime: document.getElementById('set-start-time').value,
+        endTime: document.getElementById('set-end-time').value,
+        toleranceMinutes: Number(document.getElementById('set-tolerance').value),
+        radiusMeters: Number(document.getElementById('set-radius').value),
+        anchorDate: document.getElementById('set-anchor-date').value || '2026-01-01',
+        lat: Number(document.getElementById('set-lat').value),
+        lng: Number(document.getElementById('set-lng').value)
+      });
+      renderAll();
+      showToast('Pengaturan toko berhasil disimpan!', 'success');
+    };
+
+    window.useMyCurrentLocationForStore = function() {
+      if (!navigator.geolocation) { showToast('GPS tidak didukung browser ini.', 'error'); return; }
+      navigator.geolocation.getCurrentPosition(pos => {
+        document.getElementById('set-lat').value = pos.coords.latitude.toFixed(6);
+        document.getElementById('set-lng').value = pos.coords.longitude.toFixed(6);
+        showToast('Koordinat lokasi Anda berhasil diisi! Klik Simpan Pengaturan.', 'success');
+      }, () => showToast('Gagal mengambil lokasi GPS saat ini.', 'error'));
+    };
+
+    window.resetUserPin = async function(empId) {
+      const acc = state.accounts.find(a => a.id === empId);
+      if (!acc) return;
+      acc.pin = '123456';
+      await saveAccountToDB(acc);
+      showToast(`PIN ${acc.name} berhasil direset ke 123456.`, 'success');
+    };
+
+    window.toggleAccountActive = async function(empId) {
+      const acc = state.accounts.find(a => a.id === empId);
+      if (!acc || acc.role === 'manager') return;
+      acc.active = acc.active === false ? true : false;
+      await saveAccountToDB(acc);
+      renderAll();
+      showToast(`Akun ${acc.name} berhasil ${acc.active ? 'diaktifkan' : 'dinonaktifkan'}.`, 'success');
+    };
+
+    window.openEditEmployeeModal = function(empId) {
+      const acc = state.accounts.find(a => a.id === empId);
+      if (!acc) return;
+      openModal(`✏️ Edit Karyawan — ${acc.name}`, `
+        <form onsubmit="submitEditEmployee(event, '${empId}')" class="space-y-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Nama Lengkap</label>
+            <input type="text" id="edit-emp-name" required value="${acc.name}" class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm" />
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Jabatan</label>
+              <input type="text" id="edit-emp-jabatan" required value="${acc.jabatan}" class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Offset 5-1 (0-5)</label>
+              <input type="number" id="edit-emp-offset" min="0" max="5" value="${acc.offset}" class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm" />
+            </div>
+          </div>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 text-xs font-bold">Batal</button>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Simpan Perubahan</button>
+          </div>
+        </form>
+      `);
+    };
+
+    window.submitEditEmployee = async function(e, empId) {
+      e.preventDefault();
+      const acc = state.accounts.find(a => a.id === empId);
+      if (!acc) return;
+      acc.name = document.getElementById('edit-emp-name').value.trim();
+      acc.jabatan = document.getElementById('edit-emp-jabatan').value.trim();
+      acc.offset = Math.max(0, Math.min(5, Number(document.getElementById('edit-emp-offset').value) || 0));
+      await saveAccountToDB(acc);
+      closeModal();
+      renderAll();
+      showToast('Data karyawan berhasil diperbarui!', 'success');
+    };
+
+    window.saveUserOffset = async function(empId) {
+      const acc = state.accounts.find(a => a.id === empId);
+      if (!acc) return;
+      acc.offset = Math.max(0, Math.min(5, Number(document.getElementById('edit-offset-val').value) || 0));
+      await saveAccountToDB(acc);
+      closeModal();
+      renderAll();
+      showToast('Rotasi jadwal berhasil diperbarui!', 'success');
+    };
+
+    window.openAddEmployeeModal = function() {
+      openModal('➕ Tambah Akun Karyawan Baru', `
+        <form onsubmit="submitNewEmployee(event)" class="space-y-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Nama Lengkap</label>
+            <input type="text" id="new-emp-name" required class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm" />
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Username Login</label>
+              <input type="text" id="new-emp-user" required class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Inisial (2 Huruf)</label>
+              <input type="text" id="new-emp-id" required maxlength="3" class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm uppercase" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Jabatan</label>
+              <input type="text" id="new-emp-jabatan" required placeholder="cth: Kasir" class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Offset 5-1 (0-5)</label>
+              <input type="number" id="new-emp-offset" min="0" max="5" value="1" class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm" />
+            </div>
+          </div>
+          <p class="text-[11px] text-slate-500">PIN default akun baru adalah <strong>123456</strong>.</p>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 text-xs font-bold">Batal</button>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Simpan Akun</button>
+          </div>
+        </form>
+      `);
+    };
+
+    window.submitNewEmployee = async function(e) {
+      e.preventDefault();
+      const id = document.getElementById('new-emp-id').value.trim().toUpperCase();
+      const username = document.getElementById('new-emp-user').value.trim().toLowerCase();
+      if (state.accounts.some(a => a.id === id || a.username === username)) {
+        showToast('Inisial atau Username sudah digunakan.', 'error');
+        return;
+      }
+      await saveAccountToDB({
+        id, username, pin: '123456',
+        name: document.getElementById('new-emp-name').value.trim(),
+        jabatan: document.getElementById('new-emp-jabatan').value.trim(),
+        role: 'staff',
+        offset: Number(document.getElementById('new-emp-offset').value) || 0,
+        annualLeave: 12,
+        active: true
+      });
+      closeModal();
+      renderAll();
+      showToast('Karyawan baru berhasil ditambahkan!', 'success');
+    };
+
+    // =========================================================================
+    // 11. PROFIL & GANTI PIN
+    // =========================================================================
+    function renderProfilTab() {
+      const user = getCurrentUser();
+      if (!user) return;
+      document.getElementById('default-pin-warning').classList.toggle('hidden', user.pin !== '123456');
+      document.getElementById('profil-avatar').textContent = user.id;
+      document.getElementById('profil-name').textContent = user.name;
+      document.getElementById('profil-role').textContent = user.jabatan;
+      document.getElementById('profil-username').textContent = user.username;
+
+      const now = new Date();
+      const days = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+      let hadir = 0, terlambat = 0, izinSakitCuti = 0;
+      for (let d = 1; d <= days; d++) {
+        const st = getEmployeeDayStatus(user.id, `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`);
+        if (st.code === 'hadir') hadir++;
+        else if (st.code === 'terlambat') terlambat++;
+        else if (['izin', 'sakit', 'cuti'].includes(st.code)) izinSakitCuti++;
+      }
+
+      document.getElementById('profil-monthly-stats').innerHTML = `
+        <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200"><div class="text-xl font-extrabold text-emerald-700">${hadir}</div><div class="text-[11px] font-bold text-emerald-800">Tepat Waktu</div></div>
+        <div class="p-3 rounded-xl bg-amber-50 border border-amber-200"><div class="text-xl font-extrabold text-amber-700">${terlambat}</div><div class="text-[11px] font-bold text-amber-800">Terlambat</div></div>
+        <div class="p-3 rounded-xl bg-cyan-50 border border-cyan-200"><div class="text-xl font-extrabold text-cyan-700">${getRemainingCuti(user.id)}</div><div class="text-[11px] font-bold text-cyan-800">Sisa Cuti</div></div>
+      `;
+    }
+
+    window.handleChangePin = async function(e) {
+      e.preventDefault();
+      const user = getCurrentUser();
+      if (!user) return;
+      const oldP = document.getElementById('old-pin').value.trim();
+      const newP = document.getElementById('new-pin').value.trim();
+      const confP = document.getElementById('confirm-pin').value.trim();
+
+      if (oldP !== user.pin) { showToast('PIN lama salah.', 'error'); return; }
+      if (newP !== confP) { showToast('Konfirmasi PIN baru tidak cocok.', 'error'); return; }
+
+      user.pin = newP;
+      await saveAccountToDB(user);
+      document.getElementById('change-pin-form').reset();
+      showToast('PIN berhasil diperbarui!', 'success');
+    };
+
+    // =========================================================================
+    // 12. MODALS, TOAST, CLOCK & BOOTSTRAP
+    // =========================================================================
+    window.openModal = function(title, bodyHtml) {
+      document.getElementById('modal-title').textContent = title;
+      document.getElementById('modal-body').innerHTML = bodyHtml;
+      document.getElementById('app-modal').classList.remove('hidden');
+    };
+    window.closeModal = function() { document.getElementById('app-modal').classList.add('hidden'); };
+    window.closeModalOnBackdrop = function(e) { if (e.target.id === 'app-modal') closeModal(); };
+
+    window.openPhotoModal = function(attId) {
+      const rec = state.attendance.find(a => a.id === attId);
+      if (!rec) return;
+      const emp = state.accounts.find(a => a.id === rec.empId) || { name: rec.empId };
+      openModal(`📸 Foto Absen — ${emp.name}`, `
+        <img src="${rec.photoDataUrl}" class="w-full rounded-xl border border-slate-200 mb-3" />
+        <div class="text-xs bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-1">
+          <div>Tanggal & Jam: <strong>${rec.dateStr} • ${rec.timeStr} WIB</strong></div>
+          <div>Jarak dari Toko: <strong>${rec.distanceM != null ? rec.distanceM + ' m' : '-'}</strong></div>
+          ${rec.lat != null ? `<div><a href="https://www.google.com/maps?q=${rec.lat},${rec.lng}" target="_blank" rel="noopener noreferrer" class="text-sky-600 font-bold underline">🗺️ Buka di Google Maps</a></div>` : ''}
+        </div>
+      `);
+    };
+
+    window.openDoctorNoteModal = function(reqId) {
+      const req = state.requests.find(r => r.id === reqId);
+      if (!req || !req.doctorFileData) return;
+      openModal(`🏥 Surat Dokter — ${req.doctorFileName}`, `<img src="${req.doctorFileData}" class="w-full rounded-xl border border-slate-200" />`);
+    };
+
+    function showToast(msg, type = 'success') {
+      const c = document.getElementById('toast-container');
+      const t = document.createElement('div');
+      t.className = `pointer-events-auto px-4 py-3 rounded-2xl shadow-xl text-xs font-bold flex items-center gap-2 animate-fade-in ${type === 'error' ? 'bg-rose-600 text-white' : 'bg-slate-900 text-white'}`;
+      t.innerHTML = `<span>${type === 'error' ? '⚠️' : '✅'}</span><span>${msg}</span>`;
+      c.appendChild(t);
+      setTimeout(() => t.remove(), 3500);
+    }
+
+    function updateClock() {
+      const n = new Date();
+      const t = `${n.toTimeString().slice(0, 8)} WIB`;
+      const d = formatIndoDate(n);
+      const lc = document.getElementById('live-clock');
+      if (lc) {
+        lc.textContent = t;
+        document.getElementById('live-date').textContent = d;
+        document.getElementById('ov-time').textContent = t;
+        document.getElementById('ov-date').textContent = d;
+      }
+    }
+
+    function renderAll() {
+      const user = getCurrentUser();
+      if (!user) return;
+      renderHeader();
+      renderNavigation();
+      renderAbsenTab();
+      renderCalendar();
+      selectRequestType(selectedRequestType);
+      renderMyRequests();
+      renderProfilTab();
+      if (user.role === 'manager') {
+        renderManagerApprovals();
+        renderRekapTable();
+        renderSettingsAndAccounts();
+      }
+    }
+
+    // Boot
+    window.addEventListener('DOMContentLoaded', async () => {
+      updateClock();
+      setInterval(updateClock, 1000);
+      await initFirebase();
+
+      // Restore session if exists
+      try {
+        const savedUid = sessionStorage.getItem(SESSION_KEY);
+        if (savedUid && state.accounts.some(a => a.id === savedUid)) {
+          state.loggedInUserId = savedUid;
+          document.getElementById('login-screen').classList.add('hidden');
+          document.getElementById('app-shell').classList.remove('hidden');
+          renderAll();
+          switchTab('absen');
+        }
+      } catch (_) {}
+    });
+  </script>
+</body>
+</html>

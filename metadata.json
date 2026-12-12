@@ -1,0 +1,6 @@
+{
+  "name": "KDMP AbsenKu",
+  "description": "Sistem Absensi Real-Time & Jadwal Kerja Ritel dengan rotasi 5-1, kamera & GPS watermark, serta manajemen toko berstemakan Merah Putih.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
