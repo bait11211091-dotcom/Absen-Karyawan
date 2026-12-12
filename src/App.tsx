@@ -51,7 +51,7 @@ export default function App() {
   const [settings, setSettings] = useState<any>(DEFAULT_SETTINGS);
   const [attendance, setAttendance] = useState<any[]>([]);
   const [requests, setRequests] = useState<any[]>([]);
-  const [scheduleOverrides, setScheduleOverrides] = useState<any[]>([]); // [{ id, empId, dateStr, statusType }]
+  const [scheduleOverrides, setScheduleOverrides] = useState<any[]>([]);
 
   // Navigation & UI State
   const [activeTab, setActiveTab] = useState<string>('absen');
@@ -117,7 +117,30 @@ export default function App() {
     return () => clearInterval(timer);
   }, []);
 
-  // Firebase initialization
+  // Multi-tab LocalStorage synchronization listener
+  useEffect(() => {
+    const handleStorageChange = (e: StorageEvent) => {
+      if (e.key === 'kdmp_accounts' && e.newValue) {
+        try { setAccounts(JSON.parse(e.newValue)); } catch (_) {}
+      }
+      if (e.key === 'kdmp_settings' && e.newValue) {
+        try { setSettings(JSON.parse(e.newValue)); } catch (_) {}
+      }
+      if (e.key === 'kdmp_attendance' && e.newValue) {
+        try { setAttendance(JSON.parse(e.newValue)); } catch (_) {}
+      }
+      if (e.key === 'kdmp_requests' && e.newValue) {
+        try { setRequests(JSON.parse(e.newValue)); } catch (_) {}
+      }
+      if (e.key === 'kdmp_overrides' && e.newValue) {
+        try { setScheduleOverrides(JSON.parse(e.newValue)); } catch (_) {}
+      }
+    };
+    window.addEventListener('storage', handleStorageChange);
+    return () => window.removeEventListener('storage', handleStorageChange);
+  }, []);
+
+  // Firebase initialization & Real-time sync
   useEffect(() => {
     async function initFirebaseApp() {
       try {
@@ -1160,7 +1183,7 @@ export default function App() {
               </div>
             )}
 
-            {/* TAB: KALENDER (Manager can click and edit per day for each employee) */}
+            {/* TAB: KALENDER */}
             {activeTab === 'kalender' && (
               <div className="space-y-4 animate-fade-in">
                 <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5">
@@ -1248,7 +1271,6 @@ export default function App() {
                                                 statusType: val
                                               });
                                               showToast(`Jadwal ${emp.name} pada ${dateStr} diubah ke ${val}!`, 'success');
-                                              // Refresh modal
                                               setModalData(null);
                                             }}
                                             className="bg-white border border-slate-300 rounded-lg px-2 py-1 text-[11px] font-bold text-slate-700"
@@ -1660,7 +1682,7 @@ export default function App() {
               <div className="space-y-5 animate-fade-in">
                 <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5">
                   <h2 className="text-base sm:text-lg font-extrabold text-slate-900 mb-1">⚙️ Pengaturan Toko & Lokasi GPS</h2>
-                  <p className="text-xs text-slate-500 mb-4">Atur parameter operasional toko dan radius geofence (diperbesar ke 500m+ agar staff mudah terdeteksi).</p>
+                  <p className="text-xs text-slate-500 mb-4">Setiap perubahan koordinat toko atau pengaturan akan langsung tersinkronisasi secara real-time ke semua akun staff.</p>
 
                   <form onSubmit={async (e) => {
                     e.preventDefault();
@@ -1675,7 +1697,7 @@ export default function App() {
                       lat: Number((form.elements.namedItem('lat') as HTMLInputElement).value),
                       lng: Number((form.elements.namedItem('lng') as HTMLInputElement).value)
                     });
-                    showToast('Pengaturan berhasil disimpan!', 'success');
+                    showToast('Pengaturan toko berhasil diperbarui & disinkronkan ke seluruh akun!', 'success');
                   }} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                     <div>
                       <label className="block text-xs font-bold text-slate-700 mb-1.5">Nama Toko</label>
@@ -1723,7 +1745,7 @@ export default function App() {
                         📍 Gunakan Lokasi Saya
                       </button>
                       <button type="submit" className="px-6 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-extrabold">
-                        💾 Simpan Pengaturan
+                        💾 Simpan & Sinkronkan
                       </button>
                     </div>
                   </form>
