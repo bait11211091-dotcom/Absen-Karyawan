@@ -71,6 +71,13 @@ export default function App() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
+  useEffect(() => {
+    if (videoRef.current && videoStream) {
+      videoRef.current.srcObject = videoStream;
+      videoRef.current.play().catch(() => {});
+    }
+  }, [videoStream]);
+
   // Calendar State
   const [calendarDate, setCalendarDate] = useState<Date>(new Date());
   const [calendarFilter, setCalendarFilter] = useState<string>('all');
@@ -991,18 +998,23 @@ export default function App() {
                     {/* Camera Viewport */}
                     <div className="lg:col-span-7">
                       <div className="relative w-full aspect-[4/3] bg-slate-900 rounded-2xl overflow-hidden shadow-inner border border-slate-200 flex items-center justify-center">
-                        {!videoStream ? (
-                          <div className="text-center p-6 text-slate-400">
-                            <Camera className="w-12 h-12 mx-auto mb-3 opacity-50 text-red-500" />
-                            <p className="text-sm font-bold text-slate-200">Kamera Belum Aktif</p>
-                            <p className="text-xs text-slate-400 mt-1 max-w-xs mx-auto">
-                              Klik <strong>"Buka Kamera & GPS"</strong> untuk memulai absensi real-time.
-                            </p>
-                          </div>
-                        ) : (
+                        <div className={`absolute inset-0 flex flex-col items-center justify-center text-center p-6 text-slate-400 z-10 bg-slate-900 ${videoStream ? 'hidden' : 'block'}`}>
+                          <Camera className="w-12 h-12 mx-auto mb-3 opacity-50 text-red-500" />
+                          <p className="text-sm font-bold text-slate-200">Kamera Belum Aktif</p>
+                          <p className="text-xs text-slate-400 mt-1 max-w-xs mx-auto">
+                            Klik <strong>"Buka Kamera & GPS"</strong> untuk memulai absensi real-time.
+                          </p>
+                        </div>
+                        <video
+                          ref={videoRef}
+                          autoPlay
+                          playsInline
+                          muted
+                          className={`w-full h-full object-cover ${currentFacingMode === 'user' ? 'scale-x-[-1]' : ''}`}
+                        />
+                        {videoStream && (
                           <>
-                            <video ref={videoRef} autoPlay playsInline muted className={`w-full h-full object-cover ${currentFacingMode === 'user' ? 'scale-x-[-1]' : ''}`} />
-                            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/55 to-transparent p-3.5 sm:p-4 text-white pointer-events-none">
+                            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/55 to-transparent p-3.5 sm:p-4 text-white pointer-events-none z-20">
                               <div className="flex items-end justify-between gap-2">
                                 <div className="space-y-0.5">
                                   <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-red-600 text-[10px] sm:text-xs font-extrabold uppercase">
@@ -1022,7 +1034,7 @@ export default function App() {
                                 </div>
                               </div>
                             </div>
-                            <div className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-black/60 backdrop-blur-sm text-white text-xs font-bold flex items-center gap-1.5">
+                            <div className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-black/60 backdrop-blur-sm text-white text-xs font-bold flex items-center gap-1.5 z-20">
                               <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse"></span>
                               <span>LIVE {currentFacingMode === 'user' ? 'DEPAN' : 'BELAKANG'}</span>
                             </div>
